@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { toolRailEdges } from "../src/pages/create/studio-tool-rail";
+import { featuredLink, recommendationList, sampleEntries } from "../src/pages/create/featured-entries";
 import { catalogIdOf } from "../src/lib/inspirations/catalog";
 import { canvasColumns, matchesChatTheme, films, previewFor, studioWorks } from "../src/pages/create/studio-works";
 import { createStudioTemplate } from "../src/pages/create/studio-template";
@@ -7,6 +8,26 @@ import { prepareStudioEntry, takeStudioEntry } from "../src/lib/canvas/studio-en
 
 test("recent projects leave one to four grid columns for the new canvas", () => {
     expect([0, 1, 2, 3, 4, 12].map(canvasColumns)).toEqual([4, 3, 2, 1, 1, 1]);
+});
+
+test("featured links open the requested work without copying private query parameters", () => {
+    for (const key of [sampleEntries[0].key, "published:a+b&x=1"]) {
+        const url = new URL(featuredLink(key), "https://example.org/?conversation=private#secret");
+        expect([...url.searchParams.entries()]).toEqual([
+            ["studio", "featured"],
+            ["work", key],
+        ]);
+        expect(url.hash).toBe("");
+    }
+});
+
+test("featured recommendations keep a single current selection and fill a filtered strip", () => {
+    const current = sampleEntries[3];
+    const result = recommendationList([sampleEntries[0], sampleEntries[0]], current);
+    expect(result.slice(0, 2)).toEqual([sampleEntries[0], current]);
+    expect(result.length).toBeGreaterThanOrEqual(8);
+    expect(new Set(result.map((e) => e.key)).size).toBe(result.length);
+    expect(recommendationList(sampleEntries, current)).toEqual(sampleEntries);
 });
 
 test("tool rail fades only the remaining scrollable sides and clamps fractional endpoints", () => {

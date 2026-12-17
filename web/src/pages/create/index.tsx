@@ -1980,6 +1980,7 @@ export default function CreatePage() {
                                 <Suspense fallback={<div className="studio-load">正在加载灵感…</div>}>
                                     {effectiveHomeHallMode !== "discover" ? (
                                         <InspirationHall
+                                            searchOnly
                                             onUse={(item, options) =>
                                                 startPrompt(
                                                     options && options.mode !== "agent" ? options.mode : item.mode,

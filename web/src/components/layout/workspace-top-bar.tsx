@@ -88,7 +88,7 @@ export function WorkspaceTopBar({ sidebarOpen, onToggleSidebar }: { sidebarOpen:
         };
     }, [utilitiesOpen]);
     const utilities = (
-        <div id="workspace-topbar-utilities" hidden={(compact || home) && !utilitiesOpen} className={compact || home ? "workspace-mobile-utilities" : "app-workspace-topbar-utilities"}>
+        <div id="workspace-topbar-utilities" hidden={compact && !utilitiesOpen} className={compact ? "workspace-mobile-utilities" : "app-workspace-topbar-utilities"}>
             <LanguageMenu />
             {user ? <TopbarFeedbackButton /> : null}
             {user && teamsEnabled ? <TeamInvitationTrigger userId={user.id} /> : null}
@@ -173,9 +173,9 @@ export function WorkspaceTopBar({ sidebarOpen, onToggleSidebar }: { sidebarOpen:
                     )
                 )}
                 <div className="workspace-topbar-secondary-actions">
-                    {(!home || !user) && (
+                    {!home && user && (
                         <div ref={utilityRef} className="workspace-topbar-utility-container">
-                            {compact || home ? (
+                            {compact ? (
                                 <button
                                     type="button"
                                     className="app-workspace-topbar-icon-button"

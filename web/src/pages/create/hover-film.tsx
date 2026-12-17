@@ -33,7 +33,7 @@ export function HoverFilm({ src, preview }: { src?: string; preview?: ReturnType
                     const detail = await client.fetchQuery(previewRef.current).catch(() => null);
                     if (current === stop) setMovie(discoverMovie(detail));
                 },
-                src ? 200 : 550,
+                src ? 260 : 450,
             );
         }
         const observer = new IntersectionObserver(([entry]) => {
@@ -55,7 +55,7 @@ export function HoverFilm({ src, preview }: { src?: string; preview?: ReturnType
     }, [client, src, preview?.queryKey.join("|")]);
     return (
         <span className="studio-film" aria-hidden ref={ref}>
-            {movie && <video muted autoPlay loop playsInline src={movie} onError={() => setMovie("")} />}
+            {movie && <video muted autoPlay loop playsInline src={movie} onPlaying={(e) => (e.currentTarget.dataset.playing = "true")} onError={() => setMovie("")} />}
         </span>
     );
 }

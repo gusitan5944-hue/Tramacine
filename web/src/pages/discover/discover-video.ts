@@ -2,7 +2,7 @@ import { getPublicDiscoverCanvas, type DiscoverCanvasItem, type PublicDiscoverCa
 import { resolveBackendApiUrl } from "@/stores/use-config-store";
 
 // The list exposes only a still. Reuse one preview response between the hover and the dialog.
-export function discoverPreviewQuery(item: DiscoverCanvasItem, userId?: string) {
+export function discoverPreviewQuery(item: Pick<DiscoverCanvasItem, "id" | "updatedAt">, userId?: string) {
     return {
         queryKey: ["discover-preview", userId, item.id, item.updatedAt],
         queryFn: ({ signal }: { signal: AbortSignal }) => getPublicDiscoverCanvas(item.id, signal),

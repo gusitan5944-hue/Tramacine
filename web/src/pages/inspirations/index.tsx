@@ -70,7 +70,7 @@ function downloadText(text: string, fileName: string) {
     URL.revokeObjectURL(url);
 }
 
-export function InspirationHall({ onUse }: { onUse: (item: CreationInspiration, options?: RemixOptions) => void }) {
+export function InspirationHall({ onUse, searchOnly = false }: { onUse: (item: CreationInspiration, options?: RemixOptions) => void; searchOnly?: boolean }) {
     const { message, modal } = App.useApp();
     const inspirationSourcesVisible = useUserStore((state) => state.features.inspirationSourcesVisible);
 
@@ -91,7 +91,8 @@ export function InspirationHall({ onUse }: { onUse: (item: CreationInspiration, 
     const [shouldLoadCatalog, setShouldLoadCatalog] = useState(false);
     const [loadError, setLoadError] = useState("");
     const [reloadKey, setReloadKey] = useState(0);
-    const [filtersOpen, setFiltersOpen] = useState(false);
+    const [filtersExpanded, setFiltersExpanded] = useState(false);
+    const filtersOpen = !searchOnly && filtersExpanded;
     const sectionRef = useRef<HTMLElement>(null);
 
     const [source, setSource] = useState<SourceFilter>("all");
@@ -385,39 +386,43 @@ export function InspirationHall({ onUse }: { onUse: (item: CreationInspiration, 
                 </div>
                 <div className="inspiration-hall-actions">
                     <ListSearchInput placeholder="搜索创作灵感" aria-label="搜索灵感" value={search} onValueChange={setSearch} className="inspiration-hall-search" />
-                    <Button
-                        type="text"
-                        icon={<SlidersHorizontal className="size-4" />}
-                        aria-expanded={filtersOpen}
-                        aria-label="更多筛选"
-                        aria-controls="inspiration-hall-filters"
-                        onClick={() => setFiltersOpen((open) => !open)}
-                        className="inspiration-hall-filter-toggle"
-                    >
-                        更多筛选{advancedFilterCount ? ` · ${advancedFilterCount}` : ""}
-                        <ChevronDown className={filtersOpen ? "is-open" : undefined} aria-hidden="true" />
-                    </Button>
-                    <Dropdown
-                        trigger={["click"]}
-                        placement="bottomRight"
-                        menu={{
-                            items: [
-                                { key: "new", label: "新建灵感", icon: <Plus className="size-4" />, disabled: !hydrated },
-                                { key: "import", label: "导入灵感", icon: <Import className="size-4" />, disabled: !hydrated },
-                                { key: "export", label: "导出本地灵感", icon: <Download className="size-4" />, disabled: !hydrated },
-                            ],
-                            onClick: ({ key }) => {
-                                if (key === "new") {
-                                    setEditing(null);
-                                    setEditorOpen(true);
-                                }
-                                if (key === "import") importRef.current?.click();
-                                if (key === "export") handleExport();
-                            },
-                        }}
-                    >
-                        <Button type="text" icon={<MoreHorizontal className="size-4" />} aria-label="更多灵感管理操作" title="更多操作" />
-                    </Dropdown>
+                    {!searchOnly && (
+                        <>
+                            <Button
+                                type="text"
+                                icon={<SlidersHorizontal className="size-4" />}
+                                aria-expanded={filtersOpen}
+                                aria-label="更多筛选"
+                                aria-controls="inspiration-hall-filters"
+                                onClick={() => setFiltersExpanded((open) => !open)}
+                                className="inspiration-hall-filter-toggle"
+                            >
+                                更多筛选{advancedFilterCount ? ` · ${advancedFilterCount}` : ""}
+                                <ChevronDown className={filtersOpen ? "is-open" : undefined} aria-hidden="true" />
+                            </Button>
+                            <Dropdown
+                                trigger={["click"]}
+                                placement="bottomRight"
+                                menu={{
+                                    items: [
+                                        { key: "new", label: "新建灵感", icon: <Plus className="size-4" />, disabled: !hydrated },
+                                        { key: "import", label: "导入灵感", icon: <Import className="size-4" />, disabled: !hydrated },
+                                        { key: "export", label: "导出本地灵感", icon: <Download className="size-4" />, disabled: !hydrated },
+                                    ],
+                                    onClick: ({ key }) => {
+                                        if (key === "new") {
+                                            setEditing(null);
+                                            setEditorOpen(true);
+                                        }
+                                        if (key === "import") importRef.current?.click();
+                                        if (key === "export") handleExport();
+                                    },
+                                }}
+                            >
+                                <Button type="text" icon={<MoreHorizontal className="size-4" />} aria-label="更多灵感管理操作" title="更多操作" />
+                            </Dropdown>
+                        </>
+                    )}
                 </div>
             </header>
             {filtersOpen && catalog && hydrated ? (

@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, lazy, Suspense, type ReactNode } from "rea
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { StudioToolRail } from "./studio-tool-rail";
 import { App, Dropdown, Input } from "antd";
-import { Link, useLocation, useNavigate } from "react-router";
+import { Link, useLocation, useNavigate, useNavigationType } from "react-router";
 import {
     ArrowUpRight,
     AudioLines,
@@ -221,9 +221,9 @@ function Spotlight({ onChoose, chat }: { onChoose: Choose; chat: boolean }) {
     }, []);
     useEffect(() => {
         if (!visible || hover || focus || reduced) return;
-        const id = window.setInterval(() => setIdx((n) => (n + 1) % posters.length), chat ? 6500 : 2600);
+        const id = window.setInterval(() => setIdx((n) => (n + 1) % posters.length), 2600);
         return () => window.clearInterval(id);
-    }, [visible, hover, focus, reduced, chat]);
+    }, [visible, hover, focus, reduced]);
     const current = posters[idx];
     return (
         <div
@@ -252,22 +252,14 @@ function Spotlight({ onChoose, chat }: { onChoose: Choose; chat: boolean }) {
                     </div>
                 ))}
             </button>
-            {chat ? (
-                <nav>
-                    {posters.map((p, i) => (
-                        <button type="button" key={p.image} aria-pressed={i === idx} aria-label={p.title} onClick={() => setIdx(i)} />
-                    ))}
-                </nav>
-            ) : (
-                <div className="studio-poster-arrows">
-                    <button type="button" aria-label="上一张专题" onClick={() => setIdx((n) => (n + posters.length - 1) % posters.length)}>
-                        <ChevronUp />
-                    </button>
-                    <button type="button" aria-label="下一张专题" onClick={() => setIdx((n) => (n + 1) % posters.length)}>
-                        <ChevronDown />
-                    </button>
-                </div>
-            )}
+            <div className="studio-poster-arrows">
+                <button type="button" aria-label="上一张专题" onClick={() => setIdx((n) => (n + posters.length - 1) % posters.length)}>
+                    <ChevronUp />
+                </button>
+                <button type="button" aria-label="下一张专题" onClick={() => setIdx((n) => (n + 1) % posters.length)}>
+                    <ChevronDown />
+                </button>
+            </div>
         </div>
     );
 }
@@ -355,6 +347,8 @@ export function StudioHome({ chat, prompt, agentMode, onChoose, onTab, composer,
     const nav = useNavigate();
     const target = new URLSearchParams(route.search).get("studio");
     const handled = useRef("");
+    const navigationType = useNavigationType();
+    const showingWork = useRef(false);
     const [guide, setGuide] = useState("");
     const open = (entry: StudioEntry) => void recent.createCanvas(entry);
     const positions = useRef([0, 0]);
@@ -374,11 +368,13 @@ export function StudioHome({ chat, prompt, agentMode, onChoose, onTab, composer,
         if (handled.current === route.key) return;
         if (target === "director" && (!recent.canvasHydrated || !recent.sessionHydrated)) return;
         handled.current = route.key;
+        const returningFromWork = showingWork.current && navigationType === "POP";
+        showingWork.current = target === "featured" && new URLSearchParams(route.search).has("work");
+        if (showingWork.current || returningFromWork) return;
         if (target === "director") open({ kind: "director" });
         setGuide(target === "help" || target === "academy" ? target : "");
-        if (target === "featured") scroll.current?.querySelector(".studio-feature-anchor")?.scrollIntoView({ block: "start" });
         if (!target && !route.search) scroll.current?.scrollTo({ top: 0 });
-    }, [route, recent.canvasHydrated, recent.sessionHydrated]);
+    }, [route, navigationType, recent.canvasHydrated, recent.sessionHydrated]);
     return (
         <main
             className="studio-home creation-scrollbar"

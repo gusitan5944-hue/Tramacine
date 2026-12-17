@@ -1,5 +1,6 @@
+import type { ReactNode } from "react";
 import { Button } from "antd";
-import { ChevronRight, Coins, Gift, LogOut, RefreshCw, Settings, ShieldCheck } from "lucide-react";
+import { ChevronRight, Coins, Gift, LogOut, RefreshCw, ShieldCheck } from "lucide-react";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import { currentLocale } from "@/i18n";
@@ -11,7 +12,7 @@ import { UserGroupAvatarRing, UserGroupBadge } from "./user-group-badge";
 import "./workspace-account-card.css";
 
 /** 同一账户卡片用于顶部和侧栏；余额与退出均复用真实服务。 */
-export function WorkspaceAccountCard({ onWallet, onNavigate, onSpaceCredits }: { onWallet: () => void; onNavigate: () => void; onSpaceCredits?: () => void }) {
+export function WorkspaceAccountCard({ onWallet, onNavigate, onSpaceCredits, children }: { children?: ReactNode; onWallet: () => void; onNavigate: () => void; onSpaceCredits?: () => void }) {
     const user = useUserStore((state) => state.user);
     const creditsEnabled = useUserStore((state) => state.features.creditsEnabled);
     const referralAvailable = useUserStore((state) => state.referralAvailable);
@@ -33,7 +34,7 @@ export function WorkspaceAccountCard({ onWallet, onNavigate, onSpaceCredits }: {
 
     return (
         <section className="workspace-account-card" aria-label={t("shell.account.region")}>
-            <header className="workspace-account-card-identity">
+            <Link to="/settings?section=profile" onClick={onNavigate} className="workspace-account-card-identity" title="个人资料">
                 <UserGroupAvatarRing>
                     <UserAvatar user={user} className="workspace-account-card-avatar" />
                 </UserGroupAvatarRing>
@@ -46,7 +47,7 @@ export function WorkspaceAccountCard({ onWallet, onNavigate, onSpaceCredits }: {
                         {accountLabel}
                     </span>
                 </div>
-            </header>
+            </Link>
             {creditsEnabled ? (
                 <div className="workspace-account-card-wallet">
                     <span className="workspace-account-card-wallet-label">{t("shell.account.availableCredits")}</span>
@@ -70,10 +71,7 @@ export function WorkspaceAccountCard({ onWallet, onNavigate, onSpaceCredits }: {
                 </div>
             ) : null}
             <nav className="workspace-account-card-actions" aria-label={t("shell.account.actions")}>
-                <Link to="/settings?section=profile" onClick={onNavigate}>
-                    <Settings aria-hidden />
-                    {t("shell.account.settings")}
-                </Link>
+                {children}
                 {referralAvailable ? (
                     <Link to="/referral" onClick={onNavigate}>
                         <Gift aria-hidden />

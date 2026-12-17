@@ -228,11 +228,11 @@ function CanvasHistory({ userId, onNavigate }: { userId: string; onNavigate: () 
     );
 }
 
-export function WorkspaceSidebarHistory({ userId, onNavigate }: { userId: string; onNavigate: () => void }) {
+export function WorkspaceSidebarHistory({ userId, onNavigate, chatOnly = false }: { chatOnly?: boolean; userId: string; onNavigate: () => void }) {
     return (
         <div className="workspace-sidebar-history">
             <ConversationHistory key={`conversations-${userId}`} userId={userId} onNavigate={onNavigate} />
-            <CanvasHistory key={`canvases-${userId}`} userId={userId} onNavigate={onNavigate} />
+            {!chatOnly && <CanvasHistory key={`canvases-${userId}`} userId={userId} onNavigate={onNavigate} />}
         </div>
     );
 }

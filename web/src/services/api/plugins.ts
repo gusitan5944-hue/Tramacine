@@ -19,7 +19,7 @@ export type WorkflowPluginStatus = "enabled" | "disabled" | "invalid" | string;
 
 export type PluginManagement = {
     origin: "official" | "system" | "uploaded";
-    kind: "protocol" | "application" | "payment" | "sms";
+    kind: "protocol" | "application" | "payment";
     activationScope: "system" | "user";
     configurationScope: "none" | "system" | "user";
 };

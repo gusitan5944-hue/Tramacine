@@ -20,7 +20,6 @@ type canvasGenerationInput struct {
 	Mode             string                 `json:"mode"`
 	Prompt           string                 `json:"prompt"`
 	Config           providerConfig         `json:"config"`
-	Layering         *canvasImageLayering   `json:"layering,omitempty"`
 	ReferenceImages  []providerMedia        `json:"referenceImages"`
 	ReferenceVideos  []providerMedia        `json:"referenceVideos"`
 	ReferenceAudios  []providerMedia        `json:"referenceAudios"`
@@ -35,11 +34,6 @@ type canvasGenerationInput struct {
 	OnTextDelta      func(string)           `json:"-"`
 	OnReasoningDelta func(string)           `json:"-"`
 	VideoCapability  *VideoCapabilityConfig `json:"-"`
-}
-
-type canvasImageLayering struct {
-	LayerCount        int      `json:"layerCount"`
-	LayerDescriptions []string `json:"layerDescriptions,omitempty"`
 }
 
 type canvasTextOptions struct {
@@ -289,11 +283,7 @@ func (s *Service) processCanvasGenerationTask(ctx context.Context, userID string
 	}
 	switch input.Mode {
 	case "image":
-		result, taskErr := runImageTask(ctx, input)
-		if taskErr == nil {
-			taskErr = validateLayeredImageResult(input, result)
-		}
-		return result, taskErr
+		return runImageTask(ctx, input)
 	case "text":
 		if input.AgentRequests != nil {
 			input, err = resolveAgentResourcePlaceholders(input, true)

@@ -1,3 +1,9 @@
+import { WorkspaceSidebarStorageMeter } from "./workspace-sidebar-storage-meter";
+import { LanguageMenu } from "./language-menu";
+import { SystemAnnouncementCenter } from "./system-announcement-center";
+import { TopbarFeedbackButton } from "@/components/feedback/topbar-feedback-button";
+import { useQuery } from "@tanstack/react-query";
+import { getAnnouncementFeed } from "@/services/api/announcements";
 import { Popover } from "antd";
 import { Switch } from "@/components/ui/base/switch";
 import { CircleUserRound, Moon, Sun } from "lucide-react";
@@ -15,13 +21,14 @@ import { useUserStore } from "@/stores/use-user-store";
 import { openSpaceDirectory } from "./team-space-directory";
 
 /** 顶部与侧栏复用同一账户卡片；顶部额外保留版本和主题偏好。 */
-export function WorkspaceAccountMenu({ showSpaceCredits = false }: { showSpaceCredits?: boolean }) {
+export function WorkspaceAccountMenu({ showSpaceCredits = false, home = false }: { home?: boolean; showSpaceCredits?: boolean }) {
     const theme = useThemeStore((state) => state.theme);
     const setTheme = useThemeStore((state) => state.setTheme);
     const user = useUserStore((state) => state.user);
     const hydrated = useUserStore((state) => state.hydrated);
     const [menuOpen, setMenuOpen] = useState(false);
     const { t } = useTranslation();
+    const feed = useQuery({ queryKey: ["system-announcements", user?.id], queryFn: getAnnouncementFeed, enabled: home && !!user && hydrated, staleTime: 60000, refetchInterval: 300000 });
     if (!hydrated) {
         return <span className="size-9 animate-pulse rounded-[var(--r-md)] bg-foreground/[.06]" aria-hidden />;
     }
@@ -30,6 +37,7 @@ export function WorkspaceAccountMenu({ showSpaceCredits = false }: { showSpaceCr
         <>
             <Popover
                 trigger="click"
+                forceRender={home}
                 placement="bottomRight"
                 align={{ overflow: { shiftX: true, shiftY: true } }}
                 arrow={false}
@@ -52,7 +60,18 @@ export function WorkspaceAccountMenu({ showSpaceCredits = false }: { showSpaceCr
                                       }
                                     : undefined
                             }
-                        />
+                        >
+                            {home && (
+                                <div className="studio-account-tools">
+                                    <div className="app-user-workspace">
+                                        <WorkspaceSidebarStorageMeter collapsed={false} />
+                                    </div>
+                                    <SystemAnnouncementCenter userId={user.id} className="studio-account-row" showLabel labelClassName="flex" autoOpen />
+                                    <TopbarFeedbackButton showLabel />
+                                    <LanguageMenu variant="menu" />
+                                </div>
+                            )}
+                        </WorkspaceAccountCard>
 
                         <div className="workspace-topbar-account-section">
                             <AppChangelogButton
@@ -72,6 +91,7 @@ export function WorkspaceAccountMenu({ showSpaceCredits = false }: { showSpaceCr
                 }
             >
                 <button type="button" className="app-workspace-topbar-icon-button app-workspace-account-trigger" aria-label={t("shell.accountMenu")} title={user.displayName || user.username}>
+                    {home && !!feed.data?.unreadCount && <i className="studio-unread" />}
                     <UserGroupAvatarRing>
                         <UserAvatar user={user} className="size-6" />
                     </UserGroupAvatarRing>

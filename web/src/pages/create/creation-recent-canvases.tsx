@@ -1,3 +1,4 @@
+import { prepareStudioEntry, type StudioEntry } from "@/lib/canvas/studio-entry";
 import { workspacePath } from "@/lib/workspace-routes";
 import { useTranslation } from "react-i18next";
 import { useMemo, useRef, useState } from "react";
@@ -15,7 +16,7 @@ import { useUserStore } from "@/stores/use-user-store";
 import { RelativeTime } from "@/components/ui/product/relative-time";
 import { trackSiteTrafficAction } from "@/services/site-traffic";
 
-const RECENT_COUNT = 4;
+const RECENT_COUNT = 12;
 
 export function useRecentCanvases(onRequireLogin: () => void) {
     const { t } = useTranslation();
@@ -46,7 +47,7 @@ export function useRecentCanvases(onRequireLogin: () => void) {
     const preload = () => {
         void loadCanvasProjectPage().catch(() => undefined);
     };
-    const createCanvas = async () => {
+    const createCanvas = async (entry?: StudioEntry) => {
         if (!userId) {
             onRequireLogin();
             return;
@@ -59,7 +60,8 @@ export function useRecentCanvases(onRequireLogin: () => void) {
         try {
             const id = useCanvasStore.getState().createDraftProject(t("create.recent.untitledCanvas"));
             if (getActiveUserScope() !== scope || useUserStore.getState().user?.id !== userId) return;
-            navigate(workspacePath(`/canvas/${id}`), { state: canvasDraftNavigationState(id) });
+            if (entry) prepareStudioEntry(id, entry);
+            navigate(workspacePath(`/canvas/${id}${entry?.kind === "agent" ? "?agent=1" : ""}`), { replace: entry?.kind === "director", state: canvasDraftNavigationState(id) });
         } catch (error) {
             if (getActiveUserScope() === scope) message.error(error instanceof Error ? error.message : t("create.recent.createFailed"));
         } finally {

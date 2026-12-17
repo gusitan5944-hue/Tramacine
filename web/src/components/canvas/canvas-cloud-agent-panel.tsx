@@ -26,6 +26,7 @@ import {
     replaceAgentPastedText,
 } from "@/lib/canvas/agent-composer-attachments";
 import type { InsertAssetPayload } from "@/components/canvas/asset-picker-modal";
+import { takeStudioEntry } from "@/lib/canvas/studio-entry";
 import type { CloudAgentChatAttachment } from "./canvas-cloud-agent-attachments";
 import { useAssetStore } from "@/stores/use-asset-store";
 import { saveAs } from "file-saver";
@@ -2456,6 +2457,14 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
             // 画布已经提示了失败原因。
         }
     };
+    useEffect(() => {
+        if (!canvasId || !open || !insertAgentFiles || !insertAgentAssets || !historyHydrated || !pendingHydrated || cloudOpeningId) return;
+        const entry = takeStudioEntry(canvasId, true);
+        if (entry?.kind !== "agent") return;
+        if (entry.prompt) useGlobalAgentStore.getState().requestPrefill({ text: entry.prompt, target: currentAgentTarget() });
+        if (entry.files.length) addComposerFiles(entry.files);
+        if (entry.assets.length) void pickAssets(entry.assets);
+    }, [canvasId, open, insertAgentFiles, insertAgentAssets, historyHydrated, pendingHydrated, cloudOpeningId]);
     const addDraggedAsset = async (assetId: string) => {
         if (!insertAgentImageAsset) {
             void appMessage.warning(notOnCanvasReason);
@@ -2798,7 +2807,15 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
                     launcherHost,
                 )
             ) : (
-                <AgentLauncher theme={theme} statusColor={statusColor} approvalPending={Boolean(approval)} reducedMotion={Boolean(reducedMotion)} status={status} hidden={open} onOpen={onOpen} />
+                <AgentLauncher
+                    theme={theme}
+                    statusColor={statusColor}
+                    approvalPending={Boolean(approval)}
+                    reducedMotion={Boolean(reducedMotion)}
+                    status={status}
+                    hidden={open || location.pathname === "/" || location.pathname === "/create"}
+                    onOpen={onOpen}
+                />
             )}
             <AnimatePresence>
                 {open ? (

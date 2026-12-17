@@ -2,10 +2,9 @@ import { workspacePath, workspaceTeamId } from "@/lib/workspace-routes";
 import { captureSkillLibraryAccess, hasSkillLibraryAccess, isSkillLibraryAccessCurrent, useSkillLibraryAccess } from "@/lib/skill-access";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { App, Button, Spin } from "antd";
-import { Tooltip } from "@/components/ui/base/tooltip";
-import { History, Maximize2, PenLine } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useNavigate } from "react-router";
+import { History } from "lucide-react";
+import { useReducedMotion } from "motion/react";
+import { useNavigate, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 
 import type { AssetLibraryPickerItem } from "@/components/assets/asset-library-picker-modal";
@@ -89,7 +88,7 @@ import {
     reconcileCreationTaskMessages,
     type PersistedCreationTask,
 } from "./creation-conversations";
-import { CreationComposer, CreationEmptySuggest, CreationHistoryDrawer, CreationMessageView, CreationModeCard, CreationWorkspaceToolbar, creationAssetCategoryLabels } from "./creation-workspace";
+import { CreationComposer, CreationHistoryDrawer, CreationMessageView, CreationModeCard, CreationWorkspaceToolbar, creationAssetCategoryLabels } from "./creation-workspace";
 import { appendCreationReference, creationAttachmentFromResult, type CreationReferenceDrop } from "./creation-reference-drop";
 import { declaredInspirationSources } from "@/lib/inspirations/catalog";
 import { fillablePrompt } from "@/lib/inspirations/resolve";
@@ -100,13 +99,16 @@ import { createCreationSubmitGate } from "./creation-submit-gate";
 import { useCreationConversationRoute } from "./use-creation-conversation-route";
 import { creationVideoConfig, creationVideoSettings } from "./creation-generation-config";
 import { trackSiteTrafficAction } from "@/services/site-traffic";
-import { SegmentedControl } from "@/components/ui/base/segmented-control";
+import { StudioHome } from "./studio-home";
+import { StudioAgent } from "./studio-agent";
+import { useRecentCanvases } from "./creation-recent-canvases";
+import { previewFor, films } from "./studio-works";
 import { getPublicHomeHallConfig } from "@/services/api/auth";
 import type { HomeHallMode } from "@/stores/use-user-store";
 
 const AssetLibraryPickerModal = lazy(() => import("@/components/assets/asset-library-picker-modal").then((module) => ({ default: module.AssetLibraryPickerModal })));
 const InspirationHall = lazy(() => import("@/pages/inspirations"));
-const DiscoverHall = lazy(() => import("@/pages/discover"));
+const StudioFeatured = lazy(() => import("./studio-featured"));
 const loadCreationRuntime = () => import("./creation-runtime");
 type CreationRuntime = Awaited<ReturnType<typeof loadCreationRuntime>>;
 
@@ -145,6 +147,12 @@ function writeComposerPref(key: string, value: boolean) {
     } catch {
         // 存储不可用（隐私模式/禁用）：仅当前会话生效，忽略
     }
+}
+
+function StudioChatAgent(props: Pick<React.ComponentProps<typeof StudioAgent>, "skills" | "loadSkills" | "canUseSkills">) {
+    const { openAuth } = useAuthEntry();
+    const { createCanvas } = useRecentCanvases(() => openAuth({ preferDialog: true }));
+    return <StudioAgent {...props} expanded open={(entry) => void createCanvas(entry)} />;
 }
 
 export default function CreatePage() {
@@ -192,7 +200,11 @@ export default function CreatePage() {
     const storeInspirationSourcesVisible = useUserStore((state) => state.features.inspirationSourcesVisible);
     const storeHomeHallMode = useUserStore((state) => state.features.homeHallMode);
     const [publicHomeHall, setPublicHomeHall] = useState<{ homeHallMode: HomeHallMode; inspirationSourcesVisible: boolean } | null>(null);
-    const [bothActiveHall, setBothActiveHall] = useState<"discover" | "inspirations">("discover");
+    const [studioParams, setStudioParams] = useSearchParams();
+    const chat = studioParams.get("studio") === "chat" || studioParams.has("conversation");
+    const [inThread, setInThread] = useState(false);
+    const [draftBackup, setDraftBackup] = useState<{ mode: CreationMode; prompt: string; attachments: CreationAttachment[]; refs: CreationReference[]; ratio: string; seconds: string; scope: string } | null>(null);
+    const showThread = !!workspaceTeamId || studioParams.has("conversation") || (chat && inThread);
 
     useEffect(() => {
         if (workspaceTeamId || userId) {
@@ -254,9 +266,8 @@ export default function CreatePage() {
     const abortRef = useRef<AbortController | null>(null);
     const composerFocusRef = useRef<HTMLTextAreaElement>(null);
     const threadScrollRef = useRef<HTMLElement>(null);
-    const launchpadRef = useRef<HTMLElement>(null);
     const reducedMotion = useReducedMotion();
-    const [launchpadCondensed, setLaunchpadCondensed] = useState(false);
+
     const followLatestMessageRef = useRef(true);
     const taskSyncWarningRef = useRef(false);
     const activeGenerationTaskIdsRef = useRef(new Set<string>());
@@ -353,7 +364,13 @@ export default function CreatePage() {
             ),
         [addedSkills, attachments, draftReferences, canUseSkills],
     );
-    const isEmpty = !activeConversation?.messages.length;
+    const isEmpty = !showThread || !activeConversation?.messages.length;
+    useEffect(() => {
+        if (!chat) setInThread(false);
+    }, [chat]);
+    useEffect(() => {
+        setDraftBackup(null);
+    }, [activeConversationScope]);
 
     // 空首页从顶部开始；有消息的对话由跟随消息逻辑管理滚动。
     useLayoutEffect(() => {
@@ -1182,6 +1199,7 @@ export default function CreatePage() {
         setAttachments([]);
         setDraftReferences([]);
         setBusy(true);
+        setInThread(true);
         const controller = new AbortController();
         const requestLifecycle = runtime.beginGenerationConsumer(controller.signal);
         abortRef.current = controller;
@@ -1408,6 +1426,19 @@ export default function CreatePage() {
         setHistoryOpen(false);
         return next.id;
     };
+
+    // A direct visit to the chat landing page must not append to the last saved thread.
+    useEffect(() => {
+        if (workspaceTeamId || !chat || showThread || !conversationStorageReady || busy || openingCanvas || !activeConversation?.messages.length) return;
+        const draft = conversations.find((c) => !c.messages.length);
+        if (draft) {
+            setActiveId(draft.id);
+            return;
+        }
+        const next = newConversation();
+        setConversations((current) => [next, ...current]);
+        setActiveId(next.id);
+    }, [chat, showThread, conversationStorageReady, busy, openingCanvas, activeConversation, conversations]);
 
     const continueOnCanvas = async (selectedAssetIds?: string[]) => {
         if (!activeConversation || openingCanvasRef.current) return;
@@ -1644,15 +1675,6 @@ export default function CreatePage() {
         const container = threadScrollRef.current;
         if (!container) return;
         followLatestMessageRef.current = container.scrollHeight - container.scrollTop - container.clientHeight <= 160;
-        if (isEmpty) {
-            // Keep the original editor in flow: changing its height here feeds
-            // scroll anchoring back into this handler and causes flicker.
-            const bottom = launchpadRef.current?.getBoundingClientRect().bottom;
-            if (bottom === undefined) return;
-            const remaining = bottom - container.getBoundingClientRect().top;
-            if (remaining < -16) setLaunchpadCondensed(true);
-            else if (remaining > 24 || container.scrollTop <= 24) setLaunchpadCondensed(false);
-        }
     };
 
     const generationActive = activeConversation.messages.some((message) => message.role === "assistant" && message.status === "pending");
@@ -1661,14 +1683,47 @@ export default function CreatePage() {
         maxReferences > 0 &&
         !attachments.some((attachment) => creationAttachmentKind(attachment) === "image") &&
         activeConversation.messages.some((message) => message.mode === "image" && message.status === "done" && (message.resultStorageKeys?.length || message.resultUrls?.length));
-    const startPrompt = (nextMode: CreationMode, nextPrompt: string) => {
-        setAgentMode(false);
-        selectMode(nextMode);
-        setPrompt(nextPrompt);
-        threadScrollRef.current?.scrollTo({ top: 0, behavior: reducedMotion ? "auto" : "smooth" });
-        window.requestAnimationFrame(() => composerFocusRef.current?.focus({ preventScroll: true }));
+    const switchStudio = (next: boolean) => {
+        if (chat === next) return;
+        setStudioParams(next ? { studio: "chat" } : { studio: "canvas" }, { replace: true });
     };
-
+    const startPrompt = (nextMode: CreationMode, nextPrompt: string, model?: string, aspect?: string, duration?: string) => {
+        if (busy || referenceReplacementBusy || referenceDropBusy) return;
+        const hasDraft = !!prompt.trim() || attachments.length > 0;
+        if (hasDraft && (nextPrompt || mode !== nextMode)) {
+            setDraftBackup({ mode, prompt, attachments, refs: draftReferences, ratio, seconds, scope: activeConversationScope });
+            clearComposer();
+        }
+        setAgentMode(false);
+        if (!chat) switchStudio(true);
+        selectMode(nextMode);
+        if (model && selectableModelsByCapability(config, nextMode).includes(model)) {
+            updateConfig(nextMode === "text" ? "textModel" : nextMode === "image" ? "imageModel" : "videoModel", model);
+        }
+        if (aspect && /^\d+:\d+$/.test(aspect)) {
+            if (nextMode === "image") rememberImageSettings({ ratio: aspect });
+            if (nextMode === "video") rememberVideoSettings({ ratio: aspect, ...(duration ? { seconds: duration } : {}) });
+            setRatio(aspect);
+        }
+        if (duration && nextMode === "video") setSeconds(duration);
+        if (nextPrompt) setPrompt(nextPrompt);
+        window.requestAnimationFrame(() => {
+            document.querySelector(".studio-home")?.scrollTo({ top: 0, behavior: reducedMotion ? "auto" : "smooth" });
+            composerFocusRef.current?.focus({ preventScroll: true });
+        });
+    };
+    const restoreBackup = () => {
+        if (!draftBackup || draftBackup.scope !== getActiveUserScope()) return;
+        selectMode(draftBackup.mode);
+        setPrompt(draftBackup.prompt);
+        setAttachments(draftBackup.attachments);
+        setDraftReferences(draftBackup.refs);
+        if (draftBackup.mode === "image") rememberImageSettings({ ratio: draftBackup.ratio });
+        if (draftBackup.mode === "video") rememberVideoSettings({ ratio: draftBackup.ratio, seconds: draftBackup.seconds });
+        setRatio(draftBackup.ratio);
+        setSeconds(draftBackup.seconds);
+        setDraftBackup(null);
+    };
     const composerProps = {
         mode,
         prompt,
@@ -1765,45 +1820,20 @@ export default function CreatePage() {
                         </button>
                     </p>
                 ) : null}
-                {isEmpty ? (
-                    <>
-                        <AnimatePresence>
-                            {launchpadCondensed && !agentMode ? (
-                                <motion.div
-                                    className="creation-floating-prompt"
-                                    key="floating-prompt"
-                                    style={{ x: "-50%" }}
-                                    initial={{ opacity: 0, y: -12, scale: 0.97 }}
-                                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                                    exit={{ opacity: 0, y: -8, scale: 0.98 }}
-                                    transition={reducedMotion ? { duration: 0 } : { type: "spring", stiffness: 360, damping: 32, mass: 0.8 }}
-                                >
-                                    <PenLine aria-hidden="true" />
-                                    <input aria-label={t("create.page.quickEditLabel")} placeholder={t("create.page.quickEditPlaceholder")} value={prompt} disabled={busy || referenceReplacementBusy} onChange={(event) => setPrompt(event.target.value)} />
-                                    <Tooltip title={t("create.page.expandComposer")}>
-                                        <button
-                                            type="button"
-                                            aria-label={t("create.page.expandComposer")}
-                                            onClick={() => {
-                                                threadScrollRef.current?.scrollTo({ top: 0, behavior: reducedMotion ? "auto" : "smooth" });
-                                                composerFocusRef.current?.focus({ preventScroll: true });
-                                            }}
-                                        >
-                                            <Maximize2 />
-                                        </button>
-                                    </Tooltip>
-                                </motion.div>
-                            ) : null}
-                        </AnimatePresence>
-                        <main ref={threadScrollRef} onScroll={handleThreadScroll} className="creation-home-scroll creation-scrollbar relative z-10">
-                            <section ref={launchpadRef} className="creation-launchpad" aria-label={t("create.page.launchpadLabel")}>
-                                <header className="creation-start-heading">
-                                    <div>
-                                        <h1>{themeHomeHeading || t("create.page.heading", { brand: brandName })}</h1>
-                                        <p>{t("create.page.subheading")}</p>
-                                    </div>
-                                </header>
-                                <div className={cn("creation-composer-stage is-home-mode", agentMode && "is-agent-mode")}>
+                {isEmpty && !workspaceTeamId ? (
+                    <StudioHome
+                        key={activeConversationScope}
+                        chat={chat}
+                        onTab={switchStudio}
+                        onChoose={startPrompt}
+                        skills={addedSkills}
+                        canUseSkills={canUseSkills}
+                        loadSkills={loadAddedSkills}
+                        prompt={prompt}
+                        agentMode={agentMode}
+                        composer={
+                            <section className="creation-launchpad studio-composer" aria-label="对话创作输入区">
+                                <div className="creation-composer-stage is-home-mode">
                                     <CreationModeCard
                                         mode={mode}
                                         agentActive={agentMode}
@@ -1815,76 +1845,89 @@ export default function CreatePage() {
                                         }}
                                     >
                                         {agentMode ? (
-                                            <CreationAgentEntry />
+                                            <StudioChatAgent skills={addedSkills} loadSkills={loadAddedSkills} canUseSkills={canUseSkills} />
                                         ) : (
                                             <div className="creation-empty-composer">
-                                                <CreationComposer {...composerProps} variant="empty" />
+                                                <CreationComposer {...composerProps} variant="empty" placeholderOverride="描述想法或镜头，输入 @ 引用素材和技能…" />
                                             </div>
                                         )}
                                     </CreationModeCard>
                                 </div>
-                            </section>
-                            {!workspaceTeamId && (
-                                <CreationEmptySuggest
-                                    onStartPrompt={startPrompt}
-                                    onRequireLogin={() => openAuth()}
-                                    onOpenLibrary={() => {
-                                        if (!requireCreationLogin()) return;
-                                        setAgentMode(false);
-                                        selectMode("image");
-                                        setLibraryOpen(true);
-                                    }}
-                                />
-                            )}
-                            {workspaceTeamId ? <CreationRecentCanvases onRequireLogin={() => openAuth()} /> : null}
-                            {!workspaceTeamId && effectiveHomeHallMode === "both" ? (
-                                <div className="mx-auto mt-8 flex w-[min(1180px,100%)] items-center justify-between gap-3">
-                                    <SegmentedControl
-                                        ariaLabel="切换发现广场与灵感大厅"
-                                        value={bothActiveHall}
-                                        onChange={(value) => setBothActiveHall(value as "discover" | "inspirations")}
-                                        options={[
-                                            { label: "发现广场 · 画布模板", value: "discover" },
-                                            { label: "灵感大厅 · 提示词库", value: "inspirations" },
-                                        ]}
-                                    />
-                                </div>
-                            ) : null}
-                            <Suspense
-                                fallback={
-                                    <div className="creation-hall-loading" role="status">
-                                        {t("create.page.hallLoading")}
+                                {draftBackup?.scope === activeConversationScope && !agentMode && (
+                                    <div className="studio-backup">
+                                        已保留上一份草稿 <button onClick={restoreBackup}>恢复草稿</button>
+                                        <button onClick={() => setDraftBackup(null)}>关闭</button>
                                     </div>
-                                }
-                            >
-                                {!workspaceTeamId && (effectiveHomeHallMode === "discover" || (effectiveHomeHallMode === "both" && bothActiveHall === "discover")) ? <DiscoverHall /> : null}
-                                {!workspaceTeamId && (effectiveHomeHallMode === "inspirations" || (effectiveHomeHallMode === "both" && bothActiveHall === "inspirations")) ? (
-                                    <InspirationHall onUse={(item) => startPrompt(item.mode, fillablePrompt(item))} />
-                                ) : null}
+                                )}
+                            </section>
+                        }
+                        featured={
+                            <Suspense fallback={<div className="studio-load">正在加载创作精选…</div>}>
+                                <StudioFeatured published={effectiveHomeHallMode !== "inspirations"} />
                             </Suspense>
-                            {!workspaceTeamId && <PersonalSpaceCreditOverview />}
-                            {inspirationSourcesVisible && (effectiveHomeHallMode === "inspirations" || (effectiveHomeHallMode === "both" && bothActiveHall === "inspirations")) ? (
-                                <div className="creation-source-notice">
-                                    <details>
-                                        <summary>{t("create.page.sourcesSummary")}</summary>
-                                        {declaredInspirationSources().map((source) => (
-                                            <p key={source.name ?? source.label}>
-                                                {source.notice}
-                                                {source.repository ? (
-                                                    <>
-                                                        {" "}
-                                                        <a href={source.repository} target="_blank" rel="noreferrer">
-                                                            {source.name} · {source.license}
-                                                        </a>
-                                                    </>
-                                                ) : null}
-                                            </p>
-                                        ))}
-                                    </details>
+                        }
+                        ideas={
+                            <>
+                                <Suspense fallback={<div className="studio-load">正在加载灵感…</div>}>
+                                    {effectiveHomeHallMode !== "discover" ? <InspirationHall onUse={(item) => startPrompt(item.mode, fillablePrompt(item), undefined, item.ratio, films.find((f) => f.video === previewFor(item))?.seconds)} /> : null}
+                                </Suspense>
+                                <PersonalSpaceCreditOverview />
+                                {inspirationSourcesVisible && effectiveHomeHallMode !== "discover" ? (
+                                    <div className="creation-source-notice">
+                                        <details>
+                                            <summary>{t("create.page.sourcesSummary")}</summary>
+                                            {declaredInspirationSources().map((source) => (
+                                                <p key={source.name ?? source.label}>
+                                                    {source.notice}
+                                                    {source.repository ? (
+                                                        <>
+                                                            {" "}
+                                                            <a href={source.repository} target="_blank" rel="noreferrer">
+                                                                {source.name} · {source.license}
+                                                            </a>
+                                                        </>
+                                                    ) : null}
+                                                </p>
+                                            ))}
+                                        </details>
+                                    </div>
+                                ) : null}
+                            </>
+                        }
+                    />
+                ) : isEmpty ? (
+                    <main ref={threadScrollRef} onScroll={handleThreadScroll} className="creation-home-scroll creation-scrollbar relative z-10">
+                        <section className="creation-launchpad" aria-label={t("create.page.launchpadLabel")}>
+                            <header className="creation-start-heading">
+                                <div>
+                                    <h1>{themeHomeHeading || t("create.page.heading", { brand: brandName })}</h1>
+                                    <p>{t("create.page.subheading")}</p>
                                 </div>
-                            ) : null}
-                        </main>
-                    </>
+                            </header>
+                            <div className={cn("creation-composer-stage is-home-mode", agentMode && "is-agent-mode")}>
+                                <CreationModeCard
+                                    mode={mode}
+                                    agentActive={agentMode}
+                                    headerAction={historyTrigger}
+                                    onAgentSelect={() => setAgentMode(true)}
+                                    onModeChange={(next) => {
+                                        setAgentMode(false);
+                                        selectMode(next);
+                                    }}
+                                >
+                                    {agentMode ? (
+                                        <CreationAgentEntry />
+                                    ) : (
+                                        <div className="creation-empty-composer">
+                                            <CreationComposer {...composerProps} variant="empty" />
+                                        </div>
+                                    )}
+                                </CreationModeCard>
+                            </div>
+                        </section>
+
+                        <CreationRecentCanvases onRequireLogin={() => openAuth()} />
+                    </main>
                 ) : (
                     <div className="creation-thread-workbench">
                         <CreationWorkspaceToolbar

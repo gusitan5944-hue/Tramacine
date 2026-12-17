@@ -1,4 +1,4 @@
-import { ChevronRight, Coins, Ellipsis, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { ChevronRight, Coins, Gem, Zap, Building2, Ellipsis, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -33,6 +33,7 @@ export function WorkspaceTopBar({ sidebarOpen, onToggleSidebar }: { sidebarOpen:
     const teamsEnabled = useUserStore((state) => state.features.teamsEnabled);
     const BalanceMark = useThemePack()?.creditMark ?? Coins;
     const { pathname } = useLocation();
+    const home = pathname === "/" || pathname === "/create";
     const teamId = teamIdFromPath(pathname);
     const { availableMicrocredits } = useWalletBalance(user?.id, creditsEnabled && !teamsEnabled);
     const overview = useSpaceCreditOverview();
@@ -101,50 +102,78 @@ export function WorkspaceTopBar({ sidebarOpen, onToggleSidebar }: { sidebarOpen:
             </nav>
             <WorkspaceTopBarExtensionSlot />
             <div className="app-workspace-topbar-actions">
-                {creditsEnabled && !compact && (
-                    <div className="app-workspace-topbar-wallet">
-                        {teamsEnabled && user ? (
-                            <button type="button" className="app-workspace-topbar-credit-pill space-credit-pill" aria-haspopup="dialog" aria-label={spaceLabel} title={spaceLabel} onClick={openSpaceDirectory}>
-                                <BalanceMark aria-hidden />
-                                <span>{spaceTitle}</span>
-                                <strong>{spaceBalance}</strong>
-                                {teamTotal && <small>{teamTotal}</small>}
-                            </button>
-                        ) : (
-                            <button type="button" className="app-workspace-topbar-credit-pill" aria-label={t("shell.openWallet", { balance })} onClick={() => openWorkspaceWallet()}>
-                                <BalanceMark aria-hidden />
-                                <span>{t("shell.credits")}</span>
-                                <strong>{balance}</strong>
-                            </button>
-                        )}
-                        {teamsEnabled && teamId ? (
-                            <Link className="app-workspace-topbar-topup" to={`/teams/${encodeURIComponent(teamId)}/wallet`}>
-                                查看额度
+                {home && user ? (
+                    <div className="studio-wallet">
+                        {teamsEnabled && !compact && (
+                            <Link to="/teams">
+                                <Building2 />
+                                企业服务
                             </Link>
-                        ) : (
-                            <button type="button" className="app-workspace-topbar-topup" onClick={() => openWorkspaceWallet({ tab: "topup", category: "credits" })}>
-                                {t("account.wallet.tabTopup")}
-                            </button>
+                        )}
+                        {creditsEnabled && (
+                            <>
+                                {!compact && (
+                                    <button type="button" onClick={() => openWorkspaceWallet({ tab: "topup", category: "credits" })}>
+                                        <Gem />
+                                        积分中心
+                                    </button>
+                                )}
+                                <button type="button" onClick={teamsEnabled ? openSpaceDirectory : () => openWorkspaceWallet()} aria-label={teamsEnabled ? spaceLabel : t("shell.openWallet", { balance })}>
+                                    <Zap fill="currentColor" />
+                                    {teamsEnabled ? spaceBalance : balance}
+                                </button>
+                            </>
                         )}
                     </div>
+                ) : (
+                    creditsEnabled &&
+                    !compact && (
+                        <div className="app-workspace-topbar-wallet">
+                            {teamsEnabled && user ? (
+                                <button type="button" className="app-workspace-topbar-credit-pill space-credit-pill" aria-haspopup="dialog" aria-label={spaceLabel} title={spaceLabel} onClick={openSpaceDirectory}>
+                                    <BalanceMark aria-hidden />
+                                    <span>{spaceTitle}</span>
+                                    <strong>{spaceBalance}</strong>
+                                    {teamTotal && <small>{teamTotal}</small>}
+                                </button>
+                            ) : (
+                                <button type="button" className="app-workspace-topbar-credit-pill" aria-label={t("shell.openWallet", { balance })} onClick={() => openWorkspaceWallet()}>
+                                    <BalanceMark aria-hidden />
+                                    <span>{t("shell.credits")}</span>
+                                    <strong>{balance}</strong>
+                                </button>
+                            )}
+                            {teamsEnabled && teamId ? (
+                                <Link className="app-workspace-topbar-topup" to={`/teams/${encodeURIComponent(teamId)}/wallet`}>
+                                    查看额度
+                                </Link>
+                            ) : (
+                                <button type="button" className="app-workspace-topbar-topup" onClick={() => openWorkspaceWallet({ tab: "topup", category: "credits" })}>
+                                    {t("account.wallet.tabTopup")}
+                                </button>
+                            )}
+                        </div>
+                    )
                 )}
                 <div className="workspace-topbar-secondary-actions">
-                    <div ref={utilityRef} className="workspace-topbar-utility-container">
-                        {compact ? (
-                            <button
-                                type="button"
-                                className="app-workspace-topbar-icon-button"
-                                aria-label={t("shell.account.actions")}
-                                aria-expanded={utilitiesOpen}
-                                aria-controls="workspace-topbar-utilities"
-                                onClick={() => setUtilitiesOpen((open) => !open)}
-                            >
-                                <Ellipsis aria-hidden />
-                            </button>
-                        ) : null}
-                        {utilities}
-                    </div>
-                    <WorkspaceAccountMenu showSpaceCredits={compact && creditsEnabled && teamsEnabled} />
+                    {(!home || !user) && (
+                        <div ref={utilityRef} className="workspace-topbar-utility-container">
+                            {compact ? (
+                                <button
+                                    type="button"
+                                    className="app-workspace-topbar-icon-button"
+                                    aria-label={t("shell.account.actions")}
+                                    aria-expanded={utilitiesOpen}
+                                    aria-controls="workspace-topbar-utilities"
+                                    onClick={() => setUtilitiesOpen((open) => !open)}
+                                >
+                                    <Ellipsis aria-hidden />
+                                </button>
+                            ) : null}
+                            {utilities}
+                        </div>
+                    )}
+                    <WorkspaceAccountMenu home={home} showSpaceCredits={compact && creditsEnabled && teamsEnabled} />
                 </div>
             </div>
         </header>

@@ -1,3 +1,5 @@
+import { Box, CircleHelp, Clapperboard, FolderClosed, GraduationCap, History } from "lucide-react";
+import { AppChangelogButton } from "./app-changelog-modal";
 import { Popover } from "antd";
 import { ChevronRight, ChevronsUpDown, CircleUserRound, Clock3, ImagePlay, PanelLeftClose, PanelLeftOpen, Store, UsersRound, Video, Wallet, FileText } from "lucide-react";
 import { LayoutGroup, motion, useReducedMotion } from "motion/react";
@@ -365,6 +367,8 @@ export function WorkspaceSidebarNav({ collapsed, onNavigate, onOpenSearch, onExp
     const { handleLogout } = useWorkspaceLogout();
     const { t, i18n } = useTranslation();
     const canUseSkills = useSkillLibraryAccess();
+    const home = pathname === "/" || pathname === "/create";
+    const chat = home && (searchParams.get("studio") === "chat" || searchParams.has("conversation"));
     const personalNav = useMemo(() => buildNav(features, t, canUseSkills), [features, t, i18n.language, canUseSkills]);
     const teamId = features.teamsEnabled ? teamIdFromPath(pathname) : undefined;
     const base = teamId ? `/teams/${encodeURIComponent(teamId)}` : "";
@@ -383,9 +387,42 @@ export function WorkspaceSidebarNav({ collapsed, onNavigate, onOpenSearch, onExp
               ],
               footer: [],
           }
-        : personalNav;
+        : home
+          ? {
+                groups: [
+                    {
+                        items: [
+                            { ...toolItem("create", "/", t), id: "home", title: t("nav.sidebar.home") },
+                            { id: "canvas", title: "项目", icon: FolderClosed, to: "/canvas" },
+                            { ...toolItem("assets", "/assets", t), title: t("nav.sidebar.assets") },
+                            { id: "director", title: "3D 导演台", icon: Box, to: "/?studio=director" },
+                            ...(features.ecommerceEnabled ? [{ id: "ecommerce", title: "电商制作", icon: Store, to: "/ecommerce" }] : []),
+                            ...(features.shortDramaEnabled ? [{ ...toolItem("projects", "/projects", t), title: t("nav.sidebar.projects") }] : []),
+                        ],
+                    },
+                    ...(!chat
+                        ? [
+                              {
+                                  items: [
+                                      { id: "academy", title: "学院", icon: GraduationCap, to: "/?studio=academy" },
+                                      { id: "featured", title: "创作精选", icon: Clapperboard, to: "/?studio=featured" },
+                                  ],
+                              },
+                          ]
+                        : []),
+                ],
+                footer: [],
+            }
+          : personalNav;
     const section = pathname.slice(base.length).split("/")[1];
-    const activeId = teamId && (section === "members" || section === "wallet") ? `team-${section}` : pathname === "/teams" ? "teams" : workspaceNavActiveId(pathname.slice(base.length) || "/canvas", searchParams.get("section"));
+    const activeId =
+        home && ["featured", "academy", "director"].includes(searchParams.get("studio") || "")
+            ? searchParams.get("studio")!
+            : teamId && (section === "members" || section === "wallet")
+              ? `team-${section}`
+              : pathname === "/teams"
+                ? "teams"
+                : workspaceNavActiveId(pathname.slice(base.length) || "/canvas", searchParams.get("section"));
 
     const scrollRef = useRef<HTMLDivElement>(null);
     const sectionsRef = useRef<HTMLDivElement>(null);
@@ -430,13 +467,24 @@ export function WorkspaceSidebarNav({ collapsed, onNavigate, onOpenSearch, onExp
                                 <NavGroup key={index} group={group} activeId={activeId} onNavigate={onNavigate} onOpenSearch={onOpenSearch} onLogout={() => void handleLogout()} collapsed={collapsed} />
                             ))}
                         </nav>
-                        {!collapsed && user && !teamId ? <WorkspaceSidebarHistory key={user.id} userId={user.id} onNavigate={onNavigate} /> : null}
+                        {!collapsed && user && !teamId && (!home || chat) ? <WorkspaceSidebarHistory chatOnly={chat} key={user.id} userId={user.id} onNavigate={onNavigate} /> : null}
                     </div>
                 </div>
             </LayoutGroup>
 
             <div className="app-workspace-sidebar-footer shrink-0 px-3 py-3">
-                <WorkspaceSidebarProfile collapsed={collapsed} user={user} />
+                {home ? (
+                    <div className="studio-sidebar-end">
+                        {user && <WorkspaceSidebarCheckin collapsed={collapsed} />}
+                        <Link to="/?studio=help" onClick={onNavigate} aria-label="帮助">
+                            <CircleHelp />
+                            {!collapsed && "帮助"}
+                        </Link>
+                        <AppChangelogButton icon={<History />} label="版本信息" showLabel={!collapsed} showVersion={!collapsed} versionClassName="studio-version" />
+                    </div>
+                ) : (
+                    <WorkspaceSidebarProfile collapsed={collapsed} user={user} />
+                )}
                 {footer.length ? (
                     <div className="mt-2 flex flex-col gap-0.5">
                         {footer.map((item) => (

@@ -1,3 +1,4 @@
+import { previewFor } from "../create/studio-works";
 import { Button } from "antd";
 import { Copy, ExternalLink, Heart, Pencil, Trash2, ArrowUpRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -61,7 +62,7 @@ export function InspirationDetailModal({
             {item ? (
                 <div className="inspiration-detail-layout">
                     <div className="inspiration-detail-cover">
-                        <InspirationCover key={item.image} image={item.image} />
+                        {previewFor(item) ? <video className="size-full object-contain" controls loop muted autoPlay playsInline src={previewFor(item)} poster={item.image} /> : <InspirationCover key={item.image} image={item.image} />}
                     </div>
 
                     <div className="inspiration-detail-panel">
@@ -143,7 +144,7 @@ export function InspirationDetailModal({
                                     onUse(item);
                                 }}
                             >
-                                用这个创意创作
+                                做同款
                             </Button>
                         </div>
                     </div>

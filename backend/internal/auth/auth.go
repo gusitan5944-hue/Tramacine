@@ -138,14 +138,7 @@ func (s *Service) PublicAuthSettings() (*PublicAuthSettings, error) {
 	if err != nil {
 		return nil, err
 	}
-	requireRegistrationCode := registration.verificationRequired() || p.SMSAndEmailRegistration
 	p.SMSLogin = p.SMSLogin && smsLogin
-	if p.SMSPasswordReset {
-		p.SMSPasswordReset, err = s.smsAvailable(passwordResetPurpose)
-		if err != nil {
-			return nil, err
-		}
-	}
 	p.EmailLogin = p.EmailLogin && emailEnabled
 	p.SMSRegistration = p.SMSRegistration && smsRegister
 	p.EmailRegistration = p.EmailRegistration && emailEnabled
@@ -161,9 +154,9 @@ func (s *Service) PublicAuthSettings() (*PublicAuthSettings, error) {
 		WechatEnabled:             s.WechatEnabled(),
 		OIDCEnabled:               readOIDCConfig().enabled(),
 		EmailEnabled:              emailEnabled,
-		EmailCodeRequired:         requireRegistrationCode && (p.EmailRegistration || p.SMSAndEmailRegistration),
+		EmailCodeRequired:         registration.verificationRequired() && (p.EmailRegistration || p.SMSAndEmailRegistration),
 		EmailRequired:             registration.emailRequired(),
-		EmailVerificationRequired: requireRegistrationCode,
+		EmailVerificationRequired: registration.verificationRequired(),
 		AgreementTitle:            agreementTitle,
 		AgreementContent:          agreementContent,
 		LoginMode:                 normalizeLoginMode(registration.LoginMode),
@@ -235,25 +228,20 @@ func (s *Service) Register(req RegisterRequest) (*AuthSessionResult, error) {
 			if err := s.contactAvailable(email, phone, ""); err != nil {
 				return nil, err
 			}
-		} else {
+		} else if registration.verificationRequired() {
 			p, err := s.verificationPolicy()
 			if err != nil {
 				return nil, err
 			}
-			if p.SMSAndEmailRegistration || req.Phone != "" {
+			if !p.allows("register", "email") || req.Phone != "" {
 				return nil, kernel.BadAuthRequest("请先获取本次注册验证码")
 			}
-			if registration.verificationRequired() {
-				if !p.EmailRegistration {
-					return nil, kernel.BadAuthRequest("请先获取本次注册验证码")
-				}
-				if email == "" {
-					return nil, kernel.BadAuthRequest("请输入邮箱")
-				}
-				verifiedCode, err = s.VerifyRegistrationEmailCode(email, req.EmailCode)
-				if err != nil {
-					return nil, err
-				}
+			if email == "" {
+				return nil, kernel.BadAuthRequest("请输入邮箱")
+			}
+			verifiedCode, err = s.VerifyRegistrationEmailCode(email, req.EmailCode)
+			if err != nil {
+				return nil, err
 			}
 		}
 	}

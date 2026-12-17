@@ -130,6 +130,7 @@ import {
 } from "@/components/canvas/canvas-short-drama-entry";
 import { resolveCanvasEmptyStateKind } from "@/lib/canvas/canvas-starter";
 import { failedImageBatchChildren, markImageBatchRetrying, reconcileImageBatchRoot, restoreUnsubmittedImageBatchChild } from "@/lib/canvas/canvas-image-batch-retry";
+import { takeStudioEntry } from "@/lib/canvas/studio-entry";
 import { cinematicStoryboardColumns, createCanvasNode, getInputSummary, isHiddenBatchChild } from "@/lib/canvas/canvas-project-domain";
 import { buildVideoRemakeDraft } from "@/lib/canvas/canvas-video-remake";
 import { findAvailableGenerationGroupPosition } from "@/lib/canvas/canvas-generation-layout";
@@ -1749,7 +1750,6 @@ function CanvasViewportPage() {
             return next;
         });
     }, []);
-    const getNodeFromContent = useCallback((nodeId: string) => nodesRef.current.find((node) => node.id === nodeId), []);
     const pendingMediaUpdatesRef = useRef(new Map<string, (node: CanvasNodeData) => CanvasNodeData>());
     const mediaUpdateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const updateMediaNodeFromContent = useCallback((nodeId: string, update: (node: CanvasNodeData) => CanvasNodeData) => {
@@ -1782,12 +1782,10 @@ function CanvasViewportPage() {
             deleteNode: deleteNodeFromContent,
             updateMetadata: updateNodeMetadataFromContent,
             updateNode: updateNodeFromContent,
-            getNode: getNodeFromContent,
             updateMediaNode: updateMediaNodeFromContent,
             openArtCritique,
             addPanoramaCaptureNode,
             extractLayerMaterials,
-            toggleBatchExpanded,
             openMediaVersions: (node: CanvasNodeData) => setMediaVersionNodeId(node.id),
             dramaStaleNodeIds: drama.staleNodeIds,
             refreshFromDrama: drama.active ? drama.refreshNode : undefined,
@@ -1801,13 +1799,11 @@ function CanvasViewportPage() {
             drama.staleNodeIds,
             duplicateNodeFromContent,
             extractLayerMaterials,
-            getNodeFromContent,
             openArtCritique,
             replaceCanvasNodeMedia,
             updateMediaNodeFromContent,
             updateNodeFromContent,
             updateNodeMetadataFromContent,
-            toggleBatchExpanded,
         ],
     );
     const { dismissLastAgentChange, lastAgentChange, undoAgentOps, viewLastAgentChange } = useCanvasOperationHistory({
@@ -1860,6 +1856,19 @@ function CanvasViewportPage() {
         setPrevisNodeId,
         updateProject,
     });
+
+    useEffect(() => {
+        if (!projectLoaded || !projectId) return;
+        const entry = takeStudioEntry(projectId, false);
+        if (!entry || entry.kind === "agent") return;
+        if (entry.kind === "director") {
+            createPrevisShot("empty");
+            const shot = nodesRef.current.at(-1);
+            if (shot) openPrevisWorkbench(shot.id);
+        } else {
+            createNode({ audio: CanvasNodeType.Audio, script: CanvasNodeType.Script, image: CanvasNodeType.Image, video: CanvasNodeType.Video }[entry.kind]);
+        }
+    }, [projectId, projectLoaded, createNode, createPrevisShot, openPrevisWorkbench]);
 
     dramaPrevisRef.current = async (request, editor) => {
         const nodeId = await prepareDramaPrevis(request);

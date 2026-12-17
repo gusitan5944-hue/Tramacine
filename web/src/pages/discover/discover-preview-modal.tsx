@@ -1,3 +1,6 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { discoverMovie, discoverPreviewQuery } from "./discover-video";
+import "./discover.css";
 import { useEffect, useRef, useState } from "react";
 import { App, Button, Modal, Spin } from "antd";
 import { CheckCircle2, Eye, Heart, Layers, Loader2, LockKeyhole, Sparkles, X } from "lucide-react";
@@ -14,6 +17,7 @@ type DiscoverPreviewModalProps = {
     item: DiscoverCanvasItem | null;
     open: boolean;
     adminMode?: boolean;
+    filmFirst?: boolean;
     onClose: () => void;
     onItemUpdated?: (next: DiscoverCanvasItem) => void;
 };
@@ -25,12 +29,16 @@ function formatBytes(bytes: number) {
     return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
-export function DiscoverPreviewModal({ item, open, adminMode = false, onClose, onItemUpdated }: DiscoverPreviewModalProps) {
+export function DiscoverPreviewModal({ item, open, adminMode = false, filmFirst = false, onClose, onItemUpdated }: DiscoverPreviewModalProps) {
     const { message } = App.useApp();
     const navigate = useNavigate();
     const { openAuth } = useAuthEntry();
 
     const [detail, setDetail] = useState<PublicDiscoverCanvasDetail | null>(null);
+    const client = useQueryClient();
+    const viewerId = useUserStore((s) => s.user?.id);
+    const movie = filmFirst ? discoverMovie(detail) : "";
+    const [showStage, setShowStage] = useState(false);
     const [loading, setLoading] = useState(false);
     const [loadError, setLoadError] = useState("");
     const [liking, setLiking] = useState(false);
@@ -57,6 +65,7 @@ export function DiscoverPreviewModal({ item, open, adminMode = false, onClose, o
     useEffect(() => {
         stopPolling();
         setCloneJob(null);
+        setShowStage(false);
         setCloning(false);
         if (!open || !item) {
             setDetail(null);
@@ -66,10 +75,10 @@ export function DiscoverPreviewModal({ item, open, adminMode = false, onClose, o
         const controller = new AbortController();
         setLoading(true);
         setLoadError("");
-        const fetchDetail = adminMode ? getAdminDiscoverCanvas(item.id, controller.signal) : getPublicDiscoverCanvas(item.id, controller.signal);
+        const fetchDetail = adminMode ? getAdminDiscoverCanvas(item.id, controller.signal) : filmFirst ? client.fetchQuery(discoverPreviewQuery(item, viewerId)) : getPublicDiscoverCanvas(item.id, controller.signal);
         fetchDetail
             .then((result) => {
-                if (!activeRef.current) return;
+                if (controller.signal.aborted || !activeRef.current) return;
                 setDetail(result);
                 onItemUpdated?.(result.item);
             })
@@ -211,6 +220,11 @@ export function DiscoverPreviewModal({ item, open, adminMode = false, onClose, o
                         </span>
                     </div>
                     <div className="discover-preview-actions">
+                        {movie && (
+                            <Button size="small" onClick={() => setShowStage((v) => !v)}>
+                                {showStage ? "播放作品" : "查看创作过程"}
+                            </Button>
+                        )}
                         {currentItem ? (
                             <span className="discover-preview-stat" title="节点与素材统计">
                                 <Layers className="size-3.5" aria-hidden="true" />
@@ -230,7 +244,7 @@ export function DiscoverPreviewModal({ item, open, adminMode = false, onClose, o
                         ) : null}
                         {currentItem && currentItem.status === "published" ? (
                             <Button type="primary" icon={<Sparkles className="size-4" />} loading={cloning} onClick={() => void handleClone()}>
-                                {cloning ? "正在准备画布…" : "一键同款"}
+                                {cloning ? "正在准备画布…" : filmFirst ? "一键复制画布" : "一键同款"}
                             </Button>
                         ) : null}
                         <Button type="text" icon={<X className="size-4" />} aria-label="关闭画布预览" onClick={onClose} />
@@ -249,8 +263,10 @@ export function DiscoverPreviewModal({ item, open, adminMode = false, onClose, o
                         <div className="discover-preview-center">
                             <p className="text-sm text-rose-500">{loadError}</p>
                         </div>
+                    ) : movie && !showStage ? (
+                        <video className="size-full bg-black object-contain" muted autoPlay loop controls playsInline src={movie} onError={() => setShowStage(true)} />
                     ) : detail?.project ? (
-                        <ReadOnlyCanvasStage project={detail.project} autoFit allowTempNodes={false} readOnlyMessage="预览画布不可直接编辑，点击右上角「一键同款」可深拷贝到你的账号。" footerHint={<span>可拖拽画布或点击节点查看提示词与脚本内容</span>} />
+                        <ReadOnlyCanvasStage project={detail.project} autoFit allowTempNodes={false} readOnlyMessage="预览画布不可直接编辑，可以复制到自己的账号后编辑。" footerHint={<span>可拖拽画布或点击节点查看提示词与脚本内容</span>} />
                     ) : null}
 
                     {cloning && cloneJob

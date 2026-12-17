@@ -287,6 +287,11 @@ export function WalletTopupPanel({
     return (
         <div className="workspace-wallet-content wallet-topup">
             <div ref={groupsRef} className="wallet-topup-groups">
+                {focusKind === "membership" && !byKind.membership.length && (
+                    <p className="text-sm text-muted-foreground" role="status">
+                        会员套餐暂未上架
+                    </p>
+                )}
                 {kinds.map((kind) => (
                     <TopupGroup
                         key={kind}

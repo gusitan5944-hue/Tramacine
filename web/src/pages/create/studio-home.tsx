@@ -1,7 +1,32 @@
 import { useState, useRef, useEffect, lazy, Suspense, type ReactNode } from "react";
+import { useMediaQuery } from "@/hooks/use-media-query";
+import { StudioToolRail } from "./studio-tool-rail";
 import { App, Dropdown, Input } from "antd";
 import { Link, useLocation, useNavigate } from "react-router";
-import { ArrowUpRight, AudioLines, Box, ChevronLeft, ChevronRight, Clapperboard, Ellipsis, Film, FolderOpen, ImagePlus, Layers, LayoutGrid, Orbit, PenLine, Plus, ScanFace, ScrollText, SquarePlay, Video, Workflow } from "lucide-react";
+import {
+    ArrowUpRight,
+    AudioLines,
+    Box,
+    ChevronDown,
+    ChevronUp,
+    ChevronLeft,
+    ChevronRight,
+    Clapperboard,
+    Ellipsis,
+    Film,
+    FolderOpen,
+    ImagePlus,
+    Layers,
+    LayoutGrid,
+    Orbit,
+    PenLine,
+    Plus,
+    ScanFace,
+    ScrollText,
+    SquarePlay,
+    Video,
+    Workflow,
+} from "lucide-react";
 import { ProjectPreview, projectPreviewMedia } from "@/components/canvas/canvas-project-card";
 import { RelativeTime } from "@/components/ui/product/relative-time";
 import { AppModal } from "@/components/ui/product/app-modal";
@@ -18,11 +43,11 @@ import type { Skill } from "@/services/api/skills";
 import { canvasColumns, films, studioWorks, type StudioWork } from "./studio-works";
 import { useRecentCanvases } from "./creation-recent-canvases";
 import { StudioAgent } from "./studio-agent";
-import "./studio-home.css";
+import type { StudioReference } from "./studio-references";
 
 const DeleteDialog = lazy(() => import("@/components/canvas/canvas-delete-projects-dialog").then((m) => ({ default: m.CanvasDeleteProjectsDialog })));
 type Recent = ReturnType<typeof useRecentCanvases>;
-type Choose = (mode: CreationMode, prompt: string, model?: string, ratio?: string, seconds?: string) => void;
+type Choose = (mode: CreationMode, prompt: string, model?: string, ratio?: string, seconds?: string, refs?: StudioReference[]) => void;
 function RecentStrip({ recent }: { recent: Recent }) {
     const { recentProjects, sessionHydrated, canvasHydrated, creating, preload, createCanvas, recentQuery } = recent;
     const { message, modal } = App.useApp();
@@ -178,49 +203,71 @@ function RecentStrip({ recent }: { recent: Recent }) {
     );
 }
 const posters = [
-    ["wuxia-swordsman", "东方武侠", "以江湖为幕，创作你的第一场戏"],
-    ["space-opera", "星际远航", "用光影构建未来世界"],
-    ["retro-hong-kong", "港风映像", "回到九十年代的街头"],
+    { image: "wuxia-swordsman", title: "东方武侠", caption: "以江湖为幕，创作你的第一场戏", prompt: "薄雾笼罩竹林，白衣剑客踏过溪流，长剑在水面划过，落叶随剑气扬起。镜头贴近水面，缓慢抬升。" },
+    { image: "space-opera", title: "星际远航", caption: "用光影构建未来世界", prompt: "飞船掠过蓝色行星的边缘，舷窗映出晨光，镜头缓慢转向远方的星云。" },
+    { image: "retro-hong-kong", title: "港风映像", caption: "回到九十年代的街头", prompt: "雨后的香港街头，霓虹灯映入茶餐厅的玻璃，一位行人撑伞经过，胶片颗粒，缓慢推镜。" },
 ];
 function Spotlight({ onChoose, chat }: { onChoose: Choose; chat: boolean }) {
+    const root = useRef<HTMLDivElement>(null);
     const [idx, setIdx] = useState(0);
-    const [paused, setPaused] = useState(false);
+    const [hover, setHover] = useState(false);
+    const [focus, setFocus] = useState(false);
+    const [visible, setVisible] = useState(false);
+    const reduced = useMediaQuery("(prefers-reduced-motion: reduce)");
     useEffect(() => {
-        if (paused || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-        const id = setInterval(() => setIdx((n) => (n + 1) % posters.length), 6500);
-        return () => clearInterval(id);
-    }, [paused]);
-    const [image, title, caption] = posters[idx];
+        const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
+        observer.observe(root.current!);
+        return () => observer.disconnect();
+    }, []);
+    useEffect(() => {
+        if (!visible || hover || focus || reduced) return;
+        const id = window.setInterval(() => setIdx((n) => (n + 1) % posters.length), chat ? 6500 : 2600);
+        return () => window.clearInterval(id);
+    }, [visible, hover, focus, reduced, chat]);
+    const current = posters[idx];
     return (
-        <div className="studio-poster" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} onFocus={() => setPaused(true)} onBlur={() => setPaused(false)}>
-            <button
-                onClick={() =>
-                    onChoose(
-                        "video",
-                        title +
-                            "风格。" +
-                            [
-                                "薄雾笼罩竹林，白衣剑客踏过溪流，长剑在水面划过，落叶随剑气扬起。镜头贴近水面，缓慢抬升。",
-                                "飞船掠过蓝色行星的边缘，舷窗映出晨光，镜头缓慢转向远方的星云。",
-                                "雨后的香港街头，霓虹灯映入茶餐厅的玻璃，一位行人撑伞经过，胶片颗粒，缓慢推镜。",
-                            ][idx],
-                    )
-                }
-            >
-                <img key={image} alt="" src={"/short-drama-styles/" + image + ".jpg"} />
-                <div>
-                    <small>
-                        影策　/　{chat ? "风格灵感" : "创作专题"}　0{idx + 1}
-                    </small>
-                    <strong>{title}</strong>
-                    {!chat && <span>{caption}</span>}
-                </div>
-            </button>
-            <nav>
-                {posters.map((p, i) => (
-                    <button key={p[0]} aria-pressed={i === idx} aria-label={p[1]} onClick={() => setIdx(i)} />
+        <div
+            ref={root}
+            className="studio-poster"
+            role="group"
+            aria-label={chat ? "风格灵感" : "创作专题"}
+            onMouseEnter={() => setHover(true)}
+            onMouseLeave={() => setHover(false)}
+            onFocus={(e) => setFocus(e.target.matches(":focus-visible"))}
+            onBlur={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget)) setFocus(false);
+            }}
+        >
+            <button type="button" className="studio-poster-open" aria-label={current.title + "，" + current.caption} onClick={() => onChoose("video", current.title + "风格。" + current.prompt)}>
+                {posters.map(({ image, title, caption }, i) => (
+                    <div key={image} className="studio-slide" data-depth={(i - idx + posters.length) % posters.length} aria-hidden="true">
+                        <img alt="" src={"/short-drama-styles/" + image + ".jpg"} />
+                        <div className="studio-slide-text">
+                            <small>
+                                影策　/　{chat ? "风格灵感" : "创作专题"}　0{i + 1}
+                            </small>
+                            <strong>{title}</strong>
+                            {!chat && <span>{caption}</span>}
+                        </div>
+                    </div>
                 ))}
-            </nav>
+            </button>
+            {chat ? (
+                <nav>
+                    {posters.map((p, i) => (
+                        <button type="button" key={p.image} aria-pressed={i === idx} aria-label={p.title} onClick={() => setIdx(i)} />
+                    ))}
+                </nav>
+            ) : (
+                <div className="studio-poster-arrows">
+                    <button type="button" aria-label="上一张专题" onClick={() => setIdx((n) => (n + posters.length - 1) % posters.length)}>
+                        <ChevronUp />
+                    </button>
+                    <button type="button" aria-label="下一张专题" onClick={() => setIdx((n) => (n + 1) % posters.length)}>
+                        <ChevronDown />
+                    </button>
+                </div>
+            )}
         </div>
     );
 }
@@ -229,12 +276,6 @@ function StudioShortcuts({ chat, onChoose, open }: { chat: boolean; onChoose: Ch
     const features = useUserStore((s) => s.features);
     const skills = useSkillLibraryAccess();
     const nav = useNavigate();
-    const toolTrack = useRef<HTMLDivElement>(null);
-    const [atEnd, setAtEnd] = useState(false);
-    const slideTools = () => {
-        const el = toolTrack.current;
-        if (el) el.scrollTo({ left: atEnd ? 0 : el.scrollWidth, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-    };
     const models = (["video", "image", "text"] as const).flatMap((mode) => selectableModelsByCapability(config, mode).map((name) => ({ name, mode }))).slice(0, 4);
     const styles: StudioWork[] = [...films, studioWorks[4], studioWorks[5]];
     const starters = [
@@ -261,59 +302,47 @@ function StudioShortcuts({ chat, onChoose, open }: { chat: boolean; onChoose: Ch
     return (
         <section className={"studio-shortcuts" + (chat ? " is-chat" : "")} aria-label="快捷功能">
             <Spotlight onChoose={onChoose} chat={chat} />
-            <div
-                className="studio-tools"
-                ref={toolTrack}
-                onScroll={(e) => {
-                    const el = e.currentTarget;
-                    setAtEnd(el.scrollLeft > 0 && el.scrollLeft + el.clientWidth >= el.scrollWidth - 2);
-                }}
-            >
-                {chat ? (
-                    styles.map((item, i) => (
-                        <button key={item.title} onClick={() => onChoose(item.mode, item.prompt, undefined, item.ratio, item.seconds)}>
+            {chat ? (
+                <div className="studio-tools">
+                    {styles.map((item, i) => (
+                        <button key={item.title} onClick={() => onChoose(item.mode, item.prompt, undefined, item.ratio, item.seconds, item.referenceImages)}>
                             <img src={item.image} alt="" />
                             <span>{["清新动画", "电影级写实 CG", "星空延时", "复古海报", "赛博霓虹", "港风电影"][i]}</span>
                         </button>
-                    ))
-                ) : (
-                    <>
-                        {tools.map(({ name, icon: Icon, run }, i) => (
-                            <button key={i} onClick={run} title={name}>
-                                <Icon />
-                                {i < models.length && <small>推荐</small>}
-                                <span>{name}</span>
-                            </button>
-                        ))}
-                        <Dropdown
-                            trigger={["click"]}
-                            menu={{
-                                items: more,
-                                onClick: ({ key }) => {
-                                    if (key.startsWith("/")) nav(key);
-                                },
-                            }}
-                        >
-                            <button>
-                                <Layers />
-                                <span>更多工具</span>
-                            </button>
-                        </Dropdown>
-                        <button className="studio-extra" onClick={() => open({ kind: "director" })}>
-                            <Box />
-                            <span>3D 导演台</span>
+                    ))}
+                </div>
+            ) : (
+                <StudioToolRail>
+                    {tools.map(({ name, icon: Icon, run }, i) => (
+                        <button key={i} onClick={run} title={name}>
+                            <Icon />
+                            {i < models.length && <small>推荐</small>}
+                            <span>{name}</span>
                         </button>
-                        <button className="studio-extra" onClick={() => onChoose("text", "")}>
-                            <PenLine />
-                            <span>文本生成</span>
+                    ))}
+                    <Dropdown
+                        trigger={["click"]}
+                        menu={{
+                            items: more,
+                            onClick: ({ key }) => {
+                                if (key.startsWith("/")) nav(key);
+                            },
+                        }}
+                    >
+                        <button>
+                            <Layers />
+                            <span>更多工具</span>
                         </button>
-                    </>
-                )}
-            </div>
-            {!chat && (
-                <button className="studio-tools-scroll" onClick={slideTools} aria-label={atEnd ? "返回常用工具" : "查看更多工具"}>
-                    {atEnd ? <ChevronLeft /> : <ChevronRight />}
-                </button>
+                    </Dropdown>
+                    <button className="studio-extra" onClick={() => open({ kind: "director" })}>
+                        <Box />
+                        <span>3D 导演台</span>
+                    </button>
+                    <button className="studio-extra" onClick={() => onChoose("text", "")}>
+                        <PenLine />
+                        <span>文本生成</span>
+                    </button>
+                </StudioToolRail>
             )}
         </section>
     );
@@ -391,7 +420,7 @@ export function StudioHome({ chat, prompt, agentMode, onChoose, onTab, composer,
                     }}
                 >
                     <PenLine />
-                    <span>{agentMode ? "返回画布 Agent" : prompt || "继续描述你的创作想法…"}</span>
+                    <span>{prompt || (agentMode ? "返回画布 Agent" : "继续描述你的创作想法…")}</span>
                     <ArrowUpRight />
                 </button>
             )}

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { toolRailEdges } from "../src/pages/create/studio-tool-rail";
 import { catalogIdOf } from "../src/lib/inspirations/catalog";
 import { canvasColumns, matchesChatTheme, films, previewFor, studioWorks } from "../src/pages/create/studio-works";
 import { createStudioTemplate } from "../src/pages/create/studio-template";
@@ -6,6 +7,30 @@ import { prepareStudioEntry, takeStudioEntry } from "../src/lib/canvas/studio-en
 
 test("recent projects leave one to four grid columns for the new canvas", () => {
     expect([0, 1, 2, 3, 4, 12].map(canvasColumns)).toEqual([4, 3, 2, 1, 1, 1]);
+});
+
+test("tool rail fades only the remaining scrollable sides and clamps fractional endpoints", () => {
+    expect(toolRailEdges(0, 600, 600)).toEqual({ left: 0, right: 0 });
+    expect(toolRailEdges(-4, 700, 600)).toEqual({ left: 0, right: 72 });
+    expect(toolRailEdges(24, 700, 600)).toEqual({ left: 24, right: 72 });
+    expect(toolRailEdges(99.5, 700, 600)).toEqual({ left: 72, right: 0 });
+    expect(toolRailEdges(120, 700, 600)).toEqual({ left: 72, right: 0 });
+    expect(toolRailEdges(100, 700, 705)).toEqual({ left: 0, right: 0 });
+});
+
+test("tool rail keeps a clear centre at phone widths and limits fading on large monitors", () => {
+    expect(toolRailEdges(60, 520, 350)).toEqual({ left: 42, right: 42 });
+    expect(toolRailEdges(140, 1450, 1100)).toEqual({ left: 88, right: 88 });
+});
+
+test("remix previews distinguish examples without references from one or more real files", async () => {
+    expect(films.map((film) => film.referenceImages?.length ?? 0)).toEqual([0, 2, 0, 1]);
+    for (const film of films) {
+        for (const image of film.referenceImages || []) {
+            expect(image.name).toBeTruthy();
+            expect(await Bun.file("public" + image.url).exists()).toBe(true);
+        }
+    }
 });
 
 test("movie previews use the matching poster, and ship with the frontend", async () => {

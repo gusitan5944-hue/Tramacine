@@ -98,6 +98,10 @@ export function WorkspaceAccountMenu({ showSpaceCredits = false, home = false }:
                 </button>
             </Popover>
         </>
+    ) : home ? (
+        <AuthLoginLink className="studio-login" aria-label={t("shell.login")}>
+            登录 / 注册
+        </AuthLoginLink>
     ) : (
         <AuthLoginLink className="inline-flex items-center gap-2 px-2 text-xs text-foreground/55" aria-label={t("shell.login")} title={t("shell.login")}>
             <CircleUserRound className="size-5" />

@@ -1,3 +1,5 @@
+import { ReferenceStrip, referenceFile, referenceImageIssue, type StudioReference } from "./studio-references";
+import { StudioModeMenu } from "./studio-mode-menu";
 import { workspacePath, workspaceTeamId } from "@/lib/workspace-routes";
 import { captureSkillLibraryAccess, hasSkillLibraryAccess, isSkillLibraryAccessCurrent, useSkillLibraryAccess } from "@/lib/skill-access";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -149,7 +151,7 @@ function writeComposerPref(key: string, value: boolean) {
     }
 }
 
-function StudioChatAgent(props: Pick<React.ComponentProps<typeof StudioAgent>, "skills" | "loadSkills" | "canUseSkills">) {
+function StudioChatAgent(props: Pick<React.ComponentProps<typeof StudioAgent>, "skills" | "loadSkills" | "canUseSkills" | "chat">) {
     const { openAuth } = useAuthEntry();
     const { createCanvas } = useRecentCanvases(() => openAuth({ preferDialog: true }));
     return <StudioAgent {...props} expanded open={(entry) => void createCanvas(entry)} />;
@@ -203,7 +205,19 @@ export default function CreatePage() {
     const [studioParams, setStudioParams] = useSearchParams();
     const chat = studioParams.get("studio") === "chat" || studioParams.has("conversation");
     const [inThread, setInThread] = useState(false);
-    const [draftBackup, setDraftBackup] = useState<{ mode: CreationMode; prompt: string; attachments: CreationAttachment[]; refs: CreationReference[]; ratio: string; seconds: string; scope: string } | null>(null);
+    const [studioRefs, setStudioRefs] = useState<StudioReference[]>([]);
+    const studioPicker = useRef<HTMLInputElement>(null);
+    const [draftBackup, setDraftBackup] = useState<{
+        studioRefs: StudioReference[];
+        agentMode: boolean;
+        mode: CreationMode;
+        prompt: string;
+        attachments: CreationAttachment[];
+        refs: CreationReference[];
+        ratio: string;
+        seconds: string;
+        scope: string;
+    } | null>(null);
     const showThread = !!workspaceTeamId || studioParams.has("conversation") || (chat && inThread);
 
     useEffect(() => {
@@ -296,7 +310,7 @@ export default function CreatePage() {
             capability: mode,
             input: {
                 textCount: hasPrompt ? 1 : 0,
-                imageCount: attachments.filter(isImageAttachment).length,
+                imageCount: attachments.filter(isImageAttachment).length + studioRefs.length,
                 videoCount: attachments.filter(isVideoAttachment).length,
                 audioCount: attachments.filter((attachment) => creationAttachmentKind(attachment) === "audio").length,
                 characterCount: 0,
@@ -316,7 +330,7 @@ export default function CreatePage() {
                       ? { size: ratio, videoSeconds: Number(seconds), vquality: videoQuality }
                       : {},
         }),
-        [attachments, config, preferredModel, count, hasPrompt, imageResolution, imageParameters, mode, quality, ratio, seconds, videoQuality],
+        [attachments, studioRefs.length, config, preferredModel, count, hasPrompt, imageResolution, imageParameters, mode, quality, ratio, seconds, videoQuality],
     );
     const selectedModel = resolveCompatibleModel(config, preferredModel, modelRequirements) || preferredModel;
     const generationConfig = useMemo(
@@ -371,6 +385,11 @@ export default function CreatePage() {
     useEffect(() => {
         setDraftBackup(null);
     }, [activeConversationScope]);
+    const previousUser = useRef(userId);
+    useEffect(() => {
+        if (previousUser.current && previousUser.current !== userId) setStudioRefs([]);
+        previousUser.current = userId;
+    }, [userId]);
 
     // 空首页从顶部开始；有消息的对话由跟随消息逻辑管理滚动。
     useLayoutEffect(() => {
@@ -997,6 +1016,7 @@ export default function CreatePage() {
         const attachmentIds = new Set(attachments.map((item) => item.id));
         const references = mentionReferences.filter((item) => item.attachmentId && attachmentIds.has(item.attachmentId));
         setAttachments([]);
+        setStudioRefs([]);
         if (references.length) setPrompt((current) => removeCreationReferenceTokens(current, references));
     };
 
@@ -1005,6 +1025,7 @@ export default function CreatePage() {
         attachmentsRef.current = [];
         setPrompt("");
         setAttachments([]);
+        setStudioRefs([]);
         setDraftReferences([]);
         window.requestAnimationFrame(() => composerFocusRef.current?.focus());
     };
@@ -1117,10 +1138,46 @@ export default function CreatePage() {
             releaseSubmitGate();
             return;
         }
+        // 示例图和本地替换图只在明确发送后进入素材库。
+        const outgoing = [...attachments];
+        if (studioRefs.length) {
+            const maxImages = mode === "video" ? videoReferenceLimits?.maxImages || 0 : maxReferences;
+            const countUsed = mode === "video" ? attachments.filter(isImageAttachment).length : attachments.length;
+            if (countUsed + studioRefs.length > maxImages) {
+                toast.warning(maxImages ? "当前模型参考素材数量超限，请移除部分参考图" : "当前模型不支持参考图，请切换模型或移除参考图");
+                releaseRetryLock();
+                releaseSubmitGate();
+                return;
+            }
+            const scope = getActiveUserScope();
+            const assertActive = () => {
+                if (scope !== getActiveUserScope() || activeIdRef.current !== activeId) throw new Error("已切换会话，已停止添加参考图");
+            };
+            referenceDropLock.current = true;
+            setReferenceDropBusy(true);
+            try {
+                for (const image of studioRefs) {
+                    const file = await referenceFile(image);
+                    assertActive();
+                    const { asset, attachment } = await uploadCreationAsset(file);
+                    assertActive();
+                    if (asset) addAsset(asset);
+                    outgoing.push(attachment);
+                }
+            } catch (error) {
+                toast.error(error instanceof Error ? error.message : "参考图上传失败");
+                releaseRetryLock();
+                releaseSubmitGate();
+                return;
+            } finally {
+                referenceDropLock.current = false;
+                setReferenceDropBusy(false);
+            }
+        }
         const settings = { ratio, seconds, quality, videoQuality, count };
         const references = selectedCreationReferences(text, mentionReferences);
         // 后端对图片和视频使用不同的参考字段；这里先拆分，避免媒体类型在写入任务时被误判。
-        const { referenceImages, referenceVideos, referenceAudios } = splitCreationAttachments(attachments);
+        const { referenceImages, referenceVideos, referenceAudios } = splitCreationAttachments(outgoing);
         const videoOperation = inferVideoOperation({
             textCount: text ? 1 : 0,
             imageCount: referenceImages.length,
@@ -1142,7 +1199,7 @@ export default function CreatePage() {
         try {
             skillExecution = await runtime.skillRuntime.prepare({
                 profile: "creation",
-                prompt: expandCreationPrompt(text, references, attachments),
+                prompt: expandCreationPrompt(text, references, outgoing),
                 skills: skillReferences,
                 selectedSkillIds: skillReferences.map((skill) => skill.skillId),
             });
@@ -1155,7 +1212,7 @@ export default function CreatePage() {
         const expandedPrompt = skillExecution.prompt;
         const referenceMetadata = skillExecution.metadata;
         followLatestMessageRef.current = true;
-        const userMessage = newMessage("user", text, { mode, model: selectedModel, attachments, references, settings });
+        const userMessage = newMessage("user", text, { mode, model: selectedModel, attachments: outgoing, references, settings });
         const assistantMessage = newMessage("assistant", "", { mode, model: selectedModel, status: mode === "text" && textStreaming ? "streaming" : "pending", settings, ...retryContext });
         const originConversationId = activeConversation.id;
         const updateOriginAssistant = (updater: (item: CreationMessage) => CreationMessage) => updateConversationMessage(originConversationId, assistantMessage.id, updater);
@@ -1197,6 +1254,7 @@ export default function CreatePage() {
         }));
         setPrompt("");
         setAttachments([]);
+        setStudioRefs([]);
         setDraftReferences([]);
         setBusy(true);
         setInThread(true);
@@ -1422,6 +1480,7 @@ export default function CreatePage() {
         setActiveId(next.id);
         setPrompt("");
         setAttachments([]);
+        setStudioRefs([]);
         setDraftReferences([]);
         setHistoryOpen(false);
         return next.id;
@@ -1491,6 +1550,7 @@ export default function CreatePage() {
         setActiveId(conversation.id);
         setPrompt("");
         setAttachments([]);
+        setStudioRefs([]);
         setDraftReferences([]);
         setHistoryOpen(false);
     };
@@ -1545,6 +1605,7 @@ export default function CreatePage() {
                         selectConversationRoute(fallback.id);
                         setPrompt("");
                         setAttachments([]);
+                        setStudioRefs([]);
                         setDraftReferences([]);
                     }
                     toast.success(t("create.page.deleted"));
@@ -1570,6 +1631,7 @@ export default function CreatePage() {
         const nextSettings = item.settings;
         selectMode(nextMode);
         setPrompt(item.content);
+        setStudioRefs([]);
         setAttachments(item.attachments ? [...item.attachments] : []);
         setDraftReferences(item.references ? [...item.references] : []);
         if (item.model) updateConfig(nextMode === "text" ? "textModel" : nextMode === "image" ? "imageModel" : "videoModel", item.model);
@@ -1687,14 +1749,15 @@ export default function CreatePage() {
         if (chat === next) return;
         setStudioParams(next ? { studio: "chat" } : { studio: "canvas" }, { replace: true });
     };
-    const startPrompt = (nextMode: CreationMode, nextPrompt: string, model?: string, aspect?: string, duration?: string) => {
+    const startPrompt = (nextMode: CreationMode, nextPrompt: string, model?: string, aspect?: string, duration?: string, images: StudioReference[] = [], agent = false) => {
         if (busy || referenceReplacementBusy || referenceDropBusy) return;
-        const hasDraft = !!prompt.trim() || attachments.length > 0;
+        const hasDraft = !!prompt.trim() || attachments.length > 0 || studioRefs.length > 0;
         if (hasDraft && (nextPrompt || mode !== nextMode)) {
-            setDraftBackup({ mode, prompt, attachments, refs: draftReferences, ratio, seconds, scope: activeConversationScope });
+            setDraftBackup({ studioRefs, agentMode, mode, prompt, attachments, refs: draftReferences, ratio, seconds, scope: activeConversationScope });
             clearComposer();
         }
-        setAgentMode(false);
+        setAgentMode(agent);
+        if (nextPrompt) setStudioRefs(images);
         if (!chat) switchStudio(true);
         selectMode(nextMode);
         if (model && selectableModelsByCapability(config, nextMode).includes(model)) {
@@ -1709,12 +1772,15 @@ export default function CreatePage() {
         if (nextPrompt) setPrompt(nextPrompt);
         window.requestAnimationFrame(() => {
             document.querySelector(".studio-home")?.scrollTo({ top: 0, behavior: reducedMotion ? "auto" : "smooth" });
-            composerFocusRef.current?.focus({ preventScroll: true });
+            if (agent) document.querySelector<HTMLTextAreaElement>(".studio-chat .studio-agent textarea")?.focus({ preventScroll: true });
+            else composerFocusRef.current?.focus({ preventScroll: true });
         });
     };
     const restoreBackup = () => {
         if (!draftBackup || draftBackup.scope !== getActiveUserScope()) return;
         selectMode(draftBackup.mode);
+        setStudioRefs(draftBackup.studioRefs);
+        setAgentMode(draftBackup.agentMode);
         setPrompt(draftBackup.prompt);
         setAttachments(draftBackup.attachments);
         setDraftReferences(draftBackup.refs);
@@ -1785,6 +1851,21 @@ export default function CreatePage() {
     };
 
     const showHistorySyncBanner = historySync.phase === "error" || historySync.phase === "conflict" || Boolean(historySync.unresolvedCount) || Boolean(historySync.message);
+    const studioModeMenu = (
+        <StudioModeMenu
+            mode={agentMode ? "agent" : mode}
+            disabled={busy || referenceDropBusy || referenceReplacementBusy}
+            onChange={(next) => {
+                if (next === "agent" && attachments.length) {
+                    toast.warning("请先移除已上传的参考素材，再切换到 Agent");
+                    return;
+                }
+                setAgentMode(next === "agent");
+                if (next !== "agent") selectMode(next);
+            }}
+        />
+    );
+    const studioReferences = <ReferenceStrip images={studioRefs} onChange={setStudioRefs} disabled={busy || referenceDropBusy || referenceReplacementBusy} />;
     const historyTrigger = (
         <button type="button" className="creation-history-entry" aria-label={t("create.page.viewHistory")} aria-expanded={historyOpen} onClick={() => setHistoryOpen(true)}>
             <History aria-hidden="true" />
@@ -1834,26 +1915,54 @@ export default function CreatePage() {
                         composer={
                             <section className="creation-launchpad studio-composer" aria-label="对话创作输入区">
                                 <div className="creation-composer-stage is-home-mode">
-                                    <CreationModeCard
-                                        mode={mode}
-                                        agentActive={agentMode}
-                                        headerAction={historyTrigger}
-                                        onAgentSelect={() => setAgentMode(true)}
-                                        onModeChange={(next) => {
-                                            setAgentMode(false);
-                                            selectMode(next);
-                                        }}
-                                    >
+                                    <div className="creation-mode-card studio-chat-panel">
                                         {agentMode ? (
-                                            <StudioChatAgent skills={addedSkills} loadSkills={loadAddedSkills} canUseSkills={canUseSkills} />
+                                            <>
+                                                {studioReferences}
+                                                <StudioChatAgent
+                                                    chat={{ text: prompt, setText: setPrompt, menu: studioModeMenu, refs: studioRefs, setRefs: setStudioRefs, history: historyTrigger }}
+                                                    skills={addedSkills}
+                                                    loadSkills={loadAddedSkills}
+                                                    canUseSkills={canUseSkills}
+                                                />
+                                            </>
                                         ) : (
                                             <div className="creation-empty-composer">
-                                                <CreationComposer {...composerProps} variant="empty" placeholderOverride="描述想法或镜头，输入 @ 引用素材和技能…" />
+                                                <input
+                                                    type="file"
+                                                    ref={studioPicker}
+                                                    hidden
+                                                    accept="image/png,image/jpeg,image/webp"
+                                                    onChange={(event) => {
+                                                        const file = event.target.files?.[0];
+                                                        event.target.value = "";
+                                                        if (!file) return;
+                                                        const issue = referenceImageIssue(file);
+                                                        if (issue) {
+                                                            toast.warning(issue);
+                                                            return;
+                                                        }
+                                                        if (studioRefs.length >= 6) {
+                                                            toast.warning("最多添加 6 张本地参考图");
+                                                            return;
+                                                        }
+                                                        setStudioRefs((prev) => [...prev, { name: file.name, file, url: "" }]);
+                                                    }}
+                                                />
+                                                <CreationComposer
+                                                    {...composerProps}
+                                                    studioMode={studioModeMenu}
+                                                    studioHistory={historyTrigger}
+                                                    studioReferences={studioReferences}
+                                                    studioUpload={!userId || !selectedModel ? () => studioPicker.current?.click() : undefined}
+                                                    variant="empty"
+                                                    placeholderOverride="描述想法或镜头，输入 @ 引用素材和技能…"
+                                                />
                                             </div>
                                         )}
-                                    </CreationModeCard>
+                                    </div>
                                 </div>
-                                {draftBackup?.scope === activeConversationScope && !agentMode && (
+                                {draftBackup?.scope === activeConversationScope && (
                                     <div className="studio-backup">
                                         已保留上一份草稿 <button onClick={restoreBackup}>恢复草稿</button>
                                         <button onClick={() => setDraftBackup(null)}>关闭</button>
@@ -1869,7 +1978,21 @@ export default function CreatePage() {
                         ideas={
                             <>
                                 <Suspense fallback={<div className="studio-load">正在加载灵感…</div>}>
-                                    {effectiveHomeHallMode !== "discover" ? <InspirationHall onUse={(item) => startPrompt(item.mode, fillablePrompt(item), undefined, item.ratio, films.find((f) => f.video === previewFor(item))?.seconds)} /> : null}
+                                    {effectiveHomeHallMode !== "discover" ? (
+                                        <InspirationHall
+                                            onUse={(item, options) =>
+                                                startPrompt(
+                                                    options && options.mode !== "agent" ? options.mode : item.mode,
+                                                    fillablePrompt(item),
+                                                    options?.model,
+                                                    item.ratio,
+                                                    films.find((f) => f.video === previewFor(item))?.seconds,
+                                                    options?.images ?? item.referenceImages,
+                                                    options?.mode === "agent",
+                                                )
+                                            }
+                                        />
+                                    ) : null}
                                 </Suspense>
                                 <PersonalSpaceCreditOverview />
                                 {inspirationSourcesVisible && effectiveHomeHallMode !== "discover" ? (

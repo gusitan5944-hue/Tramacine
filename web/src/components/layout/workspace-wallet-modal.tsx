@@ -168,7 +168,9 @@ export function WorkspaceWalletModal({
                 // 从容量入口进入时优先选中存储空间套餐。
                 const preferred = enabledProducts.filter((item) => !initialCategory || initialCategory === "all" || item.kind === initialCategory);
                 setSelectedProductId((current) =>
-                    current && enabledProducts.some((item) => item.id === current) && !initialCategory ? current : preferred.find((item) => item.canPurchase)?.id || enabledProducts.find((item) => item.canPurchase)?.id || "",
+                    current && enabledProducts.some((item) => item.id === current) && !initialCategory
+                        ? current
+                        : preferred.find((item) => item.canPurchase)?.id || (initialCategory === "membership" ? "" : enabledProducts.find((item) => item.canPurchase)?.id || ""),
                 );
                 setSelectedOptionKey((current) => (current && options.some((item) => item.key === current) ? current : options[0]?.key || ""));
             })

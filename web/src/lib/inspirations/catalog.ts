@@ -66,6 +66,7 @@ export type CreationInspiration = {
     prompt: string;
     /** 自定义双语条目的中文正文；内置目录已将中文统一存入 prompt。 */
     promptZh?: string;
+    referenceImages?: { name: string; url: string }[];
     /** 上游分类 id，标签表见内容包的 inspirations/manifest.json。 */
     category?: string;
     tags?: string[];

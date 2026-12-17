@@ -1,3 +1,4 @@
+import { referenceFile, type StudioReference } from "./studio-references";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { App } from "antd";
 import { ArrowUp, AtSign, Folder, Plus, Slash, X, Minimize2 } from "lucide-react";
@@ -17,9 +18,26 @@ function FileThumb({ file }: { file: File }) {
     }, [file]);
     return url ? <img src={url} alt={file.name} /> : null;
 }
-export function StudioAgent({ open, skills, loadSkills, canUseSkills, expanded = false }: { open: (entry: StudioEntry) => void; skills: Skill[]; loadSkills: () => void; canUseSkills: boolean; expanded?: boolean }) {
+export function StudioAgent({
+    open,
+    skills,
+    loadSkills,
+    canUseSkills,
+    expanded = false,
+    chat,
+}: {
+    chat?: { text: string; setText: (s: string) => void; menu: React.ReactNode; refs: StudioReference[]; setRefs: (refs: StudioReference[]) => void; history: React.ReactNode };
+    open: (entry: StudioEntry) => void;
+    skills: Skill[];
+    loadSkills: () => void;
+    canUseSkills: boolean;
+    expanded?: boolean;
+}) {
     const [active, setActive] = useState(expanded);
-    const [text, setText] = useState("");
+    const [localText, setLocalText] = useState("");
+    const text = chat?.text ?? localText;
+    const setText = chat?.setText ?? setLocalText;
+    const [preparing, setPreparing] = useState(false);
     const [files, setFiles] = useState<File[]>([]);
     const [assets, setAssets] = useState<InsertAssetPayload[]>([]);
     const [library, setLibrary] = useState(false);
@@ -36,15 +54,29 @@ export function StudioAgent({ open, skills, loadSkills, canUseSkills, expanded =
         if (!list?.length) return;
         expand();
         const check = checkAgentAttachmentFiles(Array.from(list), {
-            existingCount: files.length + assets.length,
-            existingKeys: new Set(files.map(agentAttachmentFileKey)),
+            existingCount: files.length + assets.length + (chat?.refs.length ?? 0),
+            existingKeys: new Set([...files, ...(chat?.refs.flatMap((ref) => (ref.file ? [ref.file] : [])) ?? [])].map(agentAttachmentFileKey)),
             maxBytes: Math.max(1, useUserStore.getState().runtimeLimits.resourceUploadMB || 50) * 1024 * 1024,
         });
         if (check.problems.length) message.warning(check.problems.join("；"));
-        setFiles([...files, ...check.accepted]);
+        if (chat) chat.setRefs([...chat.refs, ...check.accepted.map((file) => ({ file, name: file.name, url: "" }))]);
+        else setFiles([...files, ...check.accepted]);
     }
-    const submit = () => {
-        if (text.trim() || files.length + assets.length) open({ kind: "agent", prompt: text.trim() || "请根据这些参考素材设计画布创作方案", files, assets });
+    const submit = async () => {
+        if (preparing || (!text.trim() && !files.length && !assets.length && !chat?.refs.length)) return;
+        if (files.length + assets.length + (chat?.refs.length ?? 0) > AGENT_ATTACHMENT_MAX) {
+            message.warning("参考素材过多，请移除部分素材");
+            return;
+        }
+        setPreparing(true);
+        try {
+            const references = await Promise.all((chat?.refs || []).map(referenceFile));
+            open({ kind: "agent", prompt: text.trim() || "请根据这些参考素材设计画布创作方案", files: [...references, ...files], assets });
+        } catch (error) {
+            message.error(error instanceof Error ? error.message : "无法添加参考素材");
+        } finally {
+            setPreparing(false);
+        }
     };
     const names = [...files.map((f) => f.name), ...assets.map((a) => a.title)];
     const slash = canUseSkills && text.endsWith("/");
@@ -82,15 +114,17 @@ export function StudioAgent({ open, skills, loadSkills, canUseSkills, expanded =
                 </button>
             ) : (
                 <>
-                    <div className="studio-agent-head">
-                        <i className="studio-orb" />
-                        画布 Agent
-                        {!expanded && (
-                            <button aria-label="收起生成器" onClick={() => setActive(false)}>
-                                <Minimize2 />
-                            </button>
-                        )}
-                    </div>
+                    {!chat && (
+                        <div className="studio-agent-head">
+                            <i className="studio-orb" />
+                            画布 Agent
+                            {!expanded && (
+                                <button aria-label="收起生成器" onClick={() => setActive(false)}>
+                                    <Minimize2 />
+                                </button>
+                            )}
+                        </div>
+                    )}
                     {names.length > 0 && (
                         <div className="studio-files">
                             {names.map((name, i) => (
@@ -145,10 +179,12 @@ export function StudioAgent({ open, skills, loadSkills, canUseSkills, expanded =
                         </div>
                     )}
                     <div className="studio-agent-foot">
-                        <button onClick={() => picker.current?.click()}>
+                        <button aria-label="添加参考图" onClick={() => picker.current?.click()}>
                             <Plus />
-                            参考图
+                            {!chat && "参考图"}
                         </button>
+                        {chat?.menu}
+                        {chat?.history}
                         {user && (
                             <button onClick={() => setLibrary(true)}>
                                 <Folder />
@@ -175,7 +211,7 @@ export function StudioAgent({ open, skills, loadSkills, canUseSkills, expanded =
                         >
                             <AtSign />
                         </button>
-                        <button className="studio-send" aria-label="进入画布继续创作" title="进入画布，确认后发送" disabled={!text.trim() && !names.length} onClick={submit}>
+                        <button className="studio-send" aria-label="进入画布继续创作" title="进入画布，确认后发送" disabled={preparing || (!text.trim() && !names.length && !chat?.refs.length)} onClick={submit}>
                             <ArrowUp />
                         </button>
                     </div>
@@ -198,7 +234,7 @@ export function StudioAgent({ open, skills, loadSkills, canUseSkills, expanded =
                         open
                         onClose={() => setLibrary(false)}
                         onInsert={(a) => {
-                            if (names.length + a.length > AGENT_ATTACHMENT_MAX) {
+                            if (names.length + a.length + (chat?.refs.length ?? 0) > AGENT_ATTACHMENT_MAX) {
                                 message.warning("最多添加 9 个参考素材");
                                 return;
                             }

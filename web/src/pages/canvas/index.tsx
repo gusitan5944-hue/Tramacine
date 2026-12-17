@@ -205,8 +205,8 @@ export default function CanvasPage() {
         <WorkspacePage className="studio-collection-page">
             <div className="studio-band">
                 <PageHeader
-                    title="自由画布"
-                    description="把镜头、素材和想法留在同一张画布里。"
+                    title="项目"
+                    description="在无限画布上整理镜头、素材和创作想法。"
                     meta={<span className="app-projects-header-meta">{totalProjects} 个</span>}
                     actions={
                         <div className="collection-header-actions">

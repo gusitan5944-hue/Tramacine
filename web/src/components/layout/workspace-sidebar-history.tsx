@@ -65,13 +65,13 @@ function HistoryPagination({ hasMore, expanded, loading, failed, onMore, onColla
 
 const conversationIcons = { video: Video, image: ImageIcon, text: FileText };
 
-function ConversationHistory({ userId, onNavigate }: { userId: string; onNavigate: () => void }) {
+function ConversationHistory({ userId, onNavigate, chatOnly }: { chatOnly: boolean; userId: string; onNavigate: () => void }) {
     const { t } = useTranslation();
     const history = useCreationSidebarHistory(userId);
     const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
     return (
         <HistorySection
-            title={t("nav.sidebar.conversations")}
+            title={chatOnly ? "最近对话" : t("nav.sidebar.conversations")}
             loading={history.loading}
             action={
                 <Link
@@ -125,7 +125,7 @@ function ConversationHistory({ userId, onNavigate }: { userId: string; onNavigat
                     );
                 })}
             </ul>
-            {!history.loading && !history.items.length && !history.error ? <p className="workspace-history-state">{t("nav.sidebar.noConversations")}</p> : null}
+            {!history.loading && !history.items.length && !history.error ? <p className="workspace-history-state">{chatOnly ? "暂无最近对话" : t("nav.sidebar.noConversations")}</p> : null}
             <HistoryPagination hasMore={history.items.length > visibleCount} expanded={visibleCount > PAGE_SIZE} onMore={() => setVisibleCount((count) => count + PAGE_SIZE)} onCollapse={() => setVisibleCount(PAGE_SIZE)} />
         </HistorySection>
     );
@@ -231,7 +231,7 @@ function CanvasHistory({ userId, onNavigate }: { userId: string; onNavigate: () 
 export function WorkspaceSidebarHistory({ userId, onNavigate, chatOnly = false }: { chatOnly?: boolean; userId: string; onNavigate: () => void }) {
     return (
         <div className="workspace-sidebar-history">
-            <ConversationHistory key={`conversations-${userId}`} userId={userId} onNavigate={onNavigate} />
+            <ConversationHistory chatOnly={chatOnly} key={`conversations-${userId}`} userId={userId} onNavigate={onNavigate} />
             {!chatOnly && <CanvasHistory key={`canvases-${userId}`} userId={userId} onNavigate={onNavigate} />}
         </div>
     );

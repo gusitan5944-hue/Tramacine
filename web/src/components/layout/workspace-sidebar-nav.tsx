@@ -1,4 +1,6 @@
-import { Box, CircleHelp, Clapperboard, FolderClosed, GraduationCap, History } from "lucide-react";
+import { useAuthEntry } from "@/hooks/use-auth-entry";
+import { isGuestWorkspacePath } from "@/lib/guest-workspace";
+import { SquarePlus, Box, CircleHelp, Clapperboard, FolderClosed, GraduationCap, History } from "lucide-react";
 import { AppChangelogButton } from "./app-changelog-modal";
 import { Popover } from "antd";
 import { ChevronRight, ChevronsUpDown, CircleUserRound, Clock3, ImagePlay, PanelLeftClose, PanelLeftOpen, Store, UsersRound, Video, Wallet, FileText } from "lucide-react";
@@ -201,6 +203,7 @@ function NavItem({
     collapsed?: boolean;
 }) {
     const { t } = useTranslation();
+    const { openAuth } = useAuthEntry();
     const isActive = activeId === item.id || (item.id === "settings" && activeId.startsWith("settings:"));
     const hasChildren = Boolean(item.children?.length);
     const [isOpen, setIsOpen] = useState(false);
@@ -229,7 +232,9 @@ function NavItem({
             </span>
             <span className="app-workspace-nav-meta flex shrink-0 items-center gap-2">
                 {item.shortcut ? <Kbd className="hidden group-hover:inline-flex">{item.shortcut}</Kbd> : null}
-                {item.badge !== undefined ? <span className="flex min-w-5 items-center justify-center rounded-full bg-primary/10 px-2 py-0.5 text-[var(--fs-tiny)] font-medium tabular-nums text-primary">{item.badge}</span> : null}
+                {!collapsed && item.badge !== undefined ? (
+                    <span className="studio-nav-tag flex min-w-5 items-center justify-center rounded-full bg-primary/10 px-2 py-0.5 text-[var(--fs-tiny)] font-medium tabular-nums text-primary">{item.badge}</span>
+                ) : null}
                 {hasChildren ? <ChevronRight className={cn("size-3.5 shrink-0 text-foreground/40 transition-transform duration-200", isOpen && "rotate-90")} strokeWidth={2} /> : null}
             </span>
         </>
@@ -275,7 +280,15 @@ function NavItem({
                     style={rowStyle}
                     aria-label={collapsed ? item.title : undefined}
                     title={collapsed ? item.title : undefined}
-                    onClick={handleClick}
+                    onClick={(event) => {
+                        if (!useUserStore.getState().user && !isGuestWorkspacePath(linkTo.split("?")[0]) && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && event.button === 0) {
+                            event.preventDefault();
+                            onSelect(item.id);
+                            openAuth({ preferDialog: true, next: linkTo });
+                            return;
+                        }
+                        handleClick();
+                    }}
                     onFocus={() => preloadWorkspaceRoute(linkTo)}
                     onPointerDown={() => preloadWorkspaceRoute(linkTo)}
                     onPointerEnter={() => preloadWorkspaceRoute(linkTo)}
@@ -372,7 +385,7 @@ export function WorkspaceSidebarNav({ collapsed, onNavigate, onOpenSearch, onExp
     const personalNav = useMemo(() => buildNav(features, t, canUseSkills), [features, t, i18n.language, canUseSkills]);
     const teamId = features.teamsEnabled ? teamIdFromPath(pathname) : undefined;
     const base = teamId ? `/teams/${encodeURIComponent(teamId)}` : "";
-    const { groups, footer } = teamId
+    const { groups, footer }: { groups: WorkspaceNavGroup[]; footer: WorkspaceNavItem[] } = teamId
         ? {
               groups: [
                   {
@@ -387,33 +400,32 @@ export function WorkspaceSidebarNav({ collapsed, onNavigate, onOpenSearch, onExp
               ],
               footer: [],
           }
-        : home
-          ? {
-                groups: [
-                    {
-                        items: [
-                            { ...toolItem("create", "/", t), id: "home", title: t("nav.sidebar.home") },
-                            { id: "canvas", title: "项目", icon: FolderClosed, to: "/canvas" },
-                            { ...toolItem("assets", "/assets", t), title: t("nav.sidebar.assets") },
-                            { id: "director", title: "3D 导演台", icon: Box, to: "/?studio=director" },
-                            ...(features.ecommerceEnabled ? [{ id: "ecommerce", title: "电商制作", icon: Store, to: "/ecommerce" }] : []),
-                            ...(features.shortDramaEnabled ? [{ ...toolItem("projects", "/projects", t), title: t("nav.sidebar.projects") }] : []),
-                        ],
-                    },
-                    ...(!chat
-                        ? [
-                              {
-                                  items: [
-                                      { id: "academy", title: "学院", icon: GraduationCap, to: "/?studio=academy" },
-                                      { id: "featured", title: "创作精选", icon: Clapperboard, to: "/?studio=featured" },
-                                  ],
-                              },
-                          ]
-                        : []),
-                ],
-                footer: [],
-            }
-          : personalNav;
+        : {
+              groups: [
+                  {
+                      items: [
+                          { ...toolItem("create", "/", t), id: "home", icon: SquarePlus, title: t("nav.sidebar.home") },
+                          { id: "canvas", title: "项目", collapsedTitle: "项目", icon: FolderClosed, to: "/canvas" },
+                          { ...toolItem("assets", "/assets", t), title: t("nav.sidebar.assets") },
+                          { id: "director", title: "3D 导演台", icon: Box, to: "/?studio=director" },
+                          ...(!user || features.ecommerceEnabled ? [{ id: "ecommerce", title: "电商制作", icon: Store, to: "/ecommerce" }] : []),
+                          ...(features.shortDramaEnabled ? [{ ...toolItem("projects", "/projects", t), title: t("nav.sidebar.projects") }] : []),
+                      ],
+                  },
+                  ...(!chat
+                      ? [
+                            {
+                                heading: "社区",
+                                items: [
+                                    { id: "academy", badge: "教程", title: "学院", icon: GraduationCap, to: "/?studio=academy" },
+                                    { id: "featured", badge: "热门作品", title: "创作精选", icon: Clapperboard, to: "/?studio=featured" },
+                                ],
+                            },
+                        ]
+                      : []),
+              ],
+              footer: [],
+          };
     const section = pathname.slice(base.length).split("/")[1];
     const activeId =
         home && ["featured", "academy", "director"].includes(searchParams.get("studio") || "")
@@ -467,13 +479,13 @@ export function WorkspaceSidebarNav({ collapsed, onNavigate, onOpenSearch, onExp
                                 <NavGroup key={index} group={group} activeId={activeId} onNavigate={onNavigate} onOpenSearch={onOpenSearch} onLogout={() => void handleLogout()} collapsed={collapsed} />
                             ))}
                         </nav>
-                        {!collapsed && user && !teamId && (!home || chat) ? <WorkspaceSidebarHistory chatOnly={chat} key={user.id} userId={user.id} onNavigate={onNavigate} /> : null}
+                        {!collapsed && user && !teamId && chat ? <WorkspaceSidebarHistory chatOnly={chat} key={user.id} userId={user.id} onNavigate={onNavigate} /> : null}
                     </div>
                 </div>
             </LayoutGroup>
 
             <div className="app-workspace-sidebar-footer shrink-0 px-3 py-3">
-                {home ? (
+                {!teamId ? (
                     <div className="studio-sidebar-end">
                         {user && <WorkspaceSidebarCheckin collapsed={collapsed} />}
                         <Link to="/?studio=help" onClick={onNavigate} aria-label="帮助">

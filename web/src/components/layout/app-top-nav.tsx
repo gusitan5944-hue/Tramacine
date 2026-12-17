@@ -1,3 +1,4 @@
+import "@/pages/create/studio-home.css";
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -112,7 +113,15 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
     return (
         <>
             <WorkspaceTopBarExtensionProvider>
-                <div className={cn("app-workspace-shell flex h-dvh min-h-0 w-full flex-col overflow-hidden", spatialWorkbench && "is-spatial", creationWorkspace && "is-creation-workspace", studioAurora && "is-studio-aurora")}>
+                <div
+                    className={cn(
+                        "app-workspace-shell flex h-dvh min-h-0 w-full flex-col overflow-hidden",
+                        !teamWorkspace && !hideChrome && "studio-shell",
+                        spatialWorkbench && "is-spatial",
+                        creationWorkspace && "is-creation-workspace",
+                        studioAurora && "is-studio-aurora",
+                    )}
+                >
                     {!hideChrome && mobileSidebarExpanded ? <button type="button" className="app-workspace-sidebar-scrim lg:hidden" aria-label={t("shell.collapseSidebar")} onClick={() => setMobileSidebarExpanded(false)} /> : null}
 
                     {showGlobalTopBar ? <BannerAnnouncementsSlider /> : null}

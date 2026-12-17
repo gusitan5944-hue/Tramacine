@@ -18,6 +18,10 @@ export const films: StudioWork[] = [
         description: "机械工厂里的科幻短片",
         image: "/welcome/charge/character-final.webp",
         video: "/welcome/charge/sequence.mp4",
+        referenceImages: [
+            { name: "机械师.webp", url: "/welcome/charge/einar.webp" },
+            { name: "机器人.webp", url: "/welcome/charge/robot.webp" },
+        ],
         mode: "video",
         ratio: "16:9",
         prompt: "废弃工厂里的机械师和一台等待充电的机器人。以厂房全景开场，切入机械师脸部特写，再对焦机器人的眼睛。冷绿色环境光，暖色主光，细腻的电影级写实 CG。",
@@ -39,6 +43,7 @@ export const films: StudioWork[] = [
         description: "金色湖面上的飞鸟剪影",
         image: "/home-films/dusk.webp",
         video: "/home-films/dusk.mp4",
+        referenceImages: [{ name: "落日首帧.webp", url: "/home-films/dusk.webp" }],
         mode: "video",
         seconds: "6",
         ratio: "16:9",

@@ -32,7 +32,7 @@ import { mergedImageCapabilityConfig, type ModelRequirements } from "@/lib/model
 import { imageQualityLabel } from "@/lib/image-quality";
 import { modelQuoteDescription, modelQuoteRequest } from "@/lib/model-pricing";
 import { quoteModel, type LogicalModelQuote } from "@/services/api/logical-models";
-import { modelOptionName, resolveModelChannel, type AiConfig } from "@/stores/use-config-store";
+import { modelDisplayName, modelOptionName, resolveModelChannel, type AiConfig } from "@/stores/use-config-store";
 import { useUserStore } from "@/stores/use-user-store";
 import { useGenerationBatchLimit, batchQuoteTotal } from "@/lib/generation-batch-limit";
 import type { PromptOptimizerProvider } from "@/lib/plugins/plugin-types";
@@ -151,6 +151,10 @@ export function CreationWorkspaceToolbar({
 }
 
 type ComposerProps = {
+    studioMode?: ReactNode;
+    studioHistory?: ReactNode;
+    studioReferences?: ReactNode;
+    studioUpload?: () => void;
     variant: "empty" | "thread";
     mode: CreationMode;
     prompt: string;
@@ -219,6 +223,7 @@ function clampCreationPromptHeight(height: number) {
 
 export function CreationComposer(props: ComposerProps) {
     const { t } = useTranslation();
+    const [settingsOpen, setSettingsOpen] = useState(false);
     const [referenceDragOver, setReferenceDragOver] = useState(false);
     const [previewUrl, setPreviewUrl] = useState("");
     const [previewStorageKey, setPreviewStorageKey] = useState<string | undefined>(undefined);
@@ -422,6 +427,45 @@ export function CreationComposer(props: ComposerProps) {
                 </button>
             </Tooltip>
         ) : null;
+    const options = (
+        <>
+            <VoiceRecordingButton className="creation-voice-trigger" disabled={interactionBusy} onTranscribed={(text) => props.setPrompt(props.prompt.trim() ? `${props.prompt} ${text}` : text)} />
+            {canOptimizePrompt ? (
+                <Tooltip title="用 AI 优化提示词">
+                    <button type="button" className="creation-chat-control" onClick={() => setPromptOptimizerOpen(true)} aria-label="优化提示词" aria-expanded={promptOptimizerOpen} aria-haspopup="dialog">
+                        <PenLine />
+                        <span>优化</span>
+                    </button>
+                </Tooltip>
+            ) : null}
+            <ModelPicker
+                config={props.config}
+                value={props.model}
+                onChange={props.onModelChange}
+                capability={props.mode}
+                requirements={props.modelRequirements}
+                className="creation-model-picker"
+                placeholder={`选择${modeLabels[props.mode]}模型`}
+                showSelectedPrice={false}
+                showOptionPrices
+                variant="creation"
+            />
+            {props.mode === "video" || (props.mode === "image" && imageSettingsSupported) ? <GenerationSettingsMenu {...props} /> : null}
+            {props.mode === "video" ? <DurationMenu profile={props.videoProfile} seconds={props.seconds} onChange={props.setSeconds} /> : null}
+            {props.mode === "text" ? (
+                <>
+                    <Tooltip title={interactionBusy ? "生成中，此开关将在下次发送时生效" : props.textStreaming ? "流式输出已开启" : "流式输出已关闭"}>
+                        <button type="button" className="creation-chat-control" aria-pressed={props.textStreaming} disabled={interactionBusy} onClick={() => props.setTextStreaming(!props.textStreaming)}>
+                            <Waves />
+                            <span>流式</span>
+                            {props.textStreaming ? <span className="size-1.5 rounded-full bg-blue-400 shrink-0 shadow-sm" /> : null}
+                        </button>
+                    </Tooltip>
+                    <ThinkingControl levels={props.textThinkingLevels} value={props.textThinkingRequest} resolvedLevel={props.textThinkingLevel} onChange={props.setTextThinkingLevel} disabled={interactionBusy} />
+                </>
+            ) : null}
+        </>
+    );
     const surface = (
         <SpotlightSurface
             className={`creation-chat-composer is-${props.variant}${referenceDragOver ? " is-reference-drag-over" : ""}`}
@@ -459,6 +503,7 @@ export function CreationComposer(props: ComposerProps) {
             ) : null}
             <div className="creation-chat-writing-surface">
                 <div className="creation-chat-editor">
+                    {props.studioReferences}
                     <div className="creation-chat-editor-input" style={props.variant === "empty" ? { height: promptHeight } : undefined}>
                         <CanvasResourceMentionTextarea
                             ref={props.composerFocusRef}
@@ -598,55 +643,43 @@ export function CreationComposer(props: ComposerProps) {
                     ) : null}
                 </div>
             </div>
+            {props.studioMode && settingsOpen && (
+                <div className="studio-settings" role="group" aria-label="生成设置">
+                    {options}
+                    {props.studioHistory}
+                    {clearButton}
+                </div>
+            )}
             <footer className="creation-chat-dock">
                 <div className="creation-chat-controls">
                     {props.variant === "thread" && !workspaceTeamId ? <ModePicker mode={props.mode} onModeChange={props.onModeChange} /> : null}
                     {(referencesSupported || (props.variant === "empty" && !workspaceTeamId)) && !props.attachments.length ? (
-                        <Tooltip title={addReferenceLabel}>
-                            <button type="button" className="creation-chat-control" onClick={props.onOpenLibrary} disabled={interactionBusy || !canAddMoreReferences} aria-label={addReferenceLabel}>
+                        <Tooltip title={props.studioUpload ? "添加参考图" : addReferenceLabel}>
+                            <button
+                                type="button"
+                                className="creation-chat-control"
+                                onClick={props.studioUpload || props.onOpenLibrary}
+                                disabled={interactionBusy || (!props.studioUpload && !canAddMoreReferences)}
+                                aria-label={props.studioUpload ? "添加参考图" : addReferenceLabel}
+                            >
                                 <Plus aria-hidden="true" />
-                                <span>参考内容</span>
+                                {!props.studioMode && <span>参考内容</span>}
                             </button>
                         </Tooltip>
                     ) : null}
-                    <VoiceRecordingButton className="creation-voice-trigger" disabled={interactionBusy} onTranscribed={(text) => props.setPrompt(props.prompt.trim() ? `${props.prompt} ${text}` : text)} />
-                    {canOptimizePrompt ? (
-                        <Tooltip title="用 AI 优化提示词">
-                            <button type="button" className="creation-chat-control" onClick={() => setPromptOptimizerOpen(true)} aria-label="优化提示词" aria-expanded={promptOptimizerOpen} aria-haspopup="dialog">
-                                <PenLine />
-                                <span>优化</span>
-                            </button>
-                        </Tooltip>
-                    ) : null}
-                    <ModelPicker
-                        config={props.config}
-                        value={props.model}
-                        onChange={props.onModelChange}
-                        capability={props.mode}
-                        requirements={props.modelRequirements}
-                        className="creation-model-picker"
-                        placeholder={`选择${modeLabels[props.mode]}模型`}
-                        showSelectedPrice={false}
-                        showOptionPrices
-                        variant="creation"
-                    />
-                    {props.mode === "video" || (props.mode === "image" && imageSettingsSupported) ? <GenerationSettingsMenu {...props} /> : null}
-                    {props.mode === "video" ? <DurationMenu profile={props.videoProfile} seconds={props.seconds} onChange={props.setSeconds} /> : null}
-                    {props.mode === "text" ? (
-                        <>
-                            <Tooltip title={interactionBusy ? "生成中，此开关将在下次发送时生效" : props.textStreaming ? "流式输出已开启" : "流式输出已关闭"}>
-                                <button type="button" className="creation-chat-control" aria-pressed={props.textStreaming} disabled={interactionBusy} onClick={() => props.setTextStreaming(!props.textStreaming)}>
-                                    <Waves />
-                                    <span>流式</span>
-                                    {props.textStreaming ? <span className="size-1.5 rounded-full bg-blue-400 shrink-0 shadow-sm" /> : null}
-                                </button>
-                            </Tooltip>
-                            <ThinkingControl levels={props.textThinkingLevels} value={props.textThinkingRequest} resolvedLevel={props.textThinkingLevel} onChange={props.setTextThinkingLevel} disabled={interactionBusy} />
-                        </>
-                    ) : null}
+                    {props.studioMode}
+                    {props.studioMode ? (
+                        <button type="button" className="studio-mode-trigger studio-settings-toggle" aria-expanded={settingsOpen} aria-label="自定义生成设置" onClick={() => setSettingsOpen((v) => !v)}>
+                            <SlidersHorizontal size={15} />
+                            <span>{props.model ? modelDisplayName(props.config, props.model) : "自定义"}</span>
+                            <ChevronDown size={12} />
+                        </button>
+                    ) : (
+                        options
+                    )}
                     {!embedded && clearButton}
                 </div>
-                {embedded && clearButton}
+                {embedded && !props.studioMode && clearButton}
                 <Button
                     type="text"
                     className={`creation-submit ${showCost ? "has-cost" : ""}`}

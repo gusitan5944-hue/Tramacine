@@ -1,8 +1,9 @@
+import type { RemixOptions } from "../create/studio-mode-menu";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { films, previewFor, chatTopics, matchesChatTheme } from "../create/studio-works";
 import { HoverFilm } from "../create/hover-film";
 import { App, Button, Dropdown } from "antd";
-import { ChevronDown, Download, Heart, Import, MoreHorizontal, Pencil, Plus, RotateCcw, SlidersHorizontal, Trash2 } from "lucide-react";
+import { ChevronDown, Download, CopyPlus, Heart, Import, MoreHorizontal, Pencil, Plus, RotateCcw, SlidersHorizontal, Trash2 } from "lucide-react";
 import { ListSearchInput } from "@/components/ui/base/list-search-input";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -69,7 +70,7 @@ function downloadText(text: string, fileName: string) {
     URL.revokeObjectURL(url);
 }
 
-export function InspirationHall({ onUse }: { onUse: (item: CreationInspiration) => void }) {
+export function InspirationHall({ onUse }: { onUse: (item: CreationInspiration, options?: RemixOptions) => void }) {
     const { message, modal } = App.useApp();
     const inspirationSourcesVisible = useUserStore((state) => state.features.inspirationSourcesVisible);
 
@@ -285,9 +286,9 @@ export function InspirationHall({ onUse }: { onUse: (item: CreationInspiration) 
     };
 
     const handleUse = useCallback(
-        (item: CreationInspiration) => {
+        (item: CreationInspiration, options?: RemixOptions) => {
             setDetail(null);
-            onUse(item);
+            onUse(item, options);
         },
         [onUse],
     );
@@ -552,6 +553,14 @@ export function InspirationHall({ onUse }: { onUse: (item: CreationInspiration) 
             />
             <InspirationDetailModal
                 item={detail}
+                onStep={
+                    detail && visible.length > 1
+                        ? (delta) => {
+                              const i = visible.findIndex((v) => catalogIdOf(v) === catalogIdOf(detail));
+                              setDetail(visible[(i + delta + visible.length) % visible.length]);
+                          }
+                        : undefined
+                }
                 favorite={detail ? favorites.includes(catalogIdOf(detail)) : false}
                 categoryLabel={categoryLabel}
                 onClose={() => setDetail(null)}
@@ -607,7 +616,7 @@ function InspirationCard({
     const [menuOpen, setMenuOpen] = useState(false);
     const favoriteLabel = favorite ? "取消收藏" : "收藏";
     return (
-        <article className="inspiration-card">
+        <article className={previewFor(item) ? "inspiration-card has-studio-film" : "inspiration-card"}>
             <button type="button" className="inspiration-card-open" aria-label={`查看灵感：${item.title}`} aria-haspopup="dialog" onClick={onOpen}>
                 <span className="inspiration-card-cover">
                     <InspirationCover key={item.image} image={item.image} defer />
@@ -615,6 +624,13 @@ function InspirationCard({
                     {isFreshInspiration(item, Date.now()) ? <span className="inspiration-card-new">新</span> : null}
                     {showSources ? <span className="inspiration-card-source">{inspirationSourceOf(item)?.label ?? "未标注来源"}</span> : null}
                 </span>
+                {item.referenceImages?.length ? (
+                    <span className="studio-ref-stack" aria-label={item.referenceImages.length + " 张参考图"}>
+                        {item.referenceImages.slice(0, 3).map((ref) => (
+                            <img key={ref.url} src={ref.url} alt={ref.name} loading="lazy" />
+                        ))}
+                    </span>
+                ) : null}
                 <span className="inspiration-card-body">
                     <strong className="inspiration-card-title">{item.title}</strong>
                     <span className="inspiration-card-desc">{item.description}</span>
@@ -626,7 +642,8 @@ function InspirationCard({
                 </span>
             </button>
             {!hidden && (
-                <button type="button" className="studio-remix" aria-label={"做同款 " + item.title} onClick={onUse}>
+                <button type="button" className="studio-remix" aria-label={"做同款 " + item.title} onClick={item.referenceImages?.length ? onOpen : onUse}>
+                    <CopyPlus size={15} />
                     做同款
                 </button>
             )}

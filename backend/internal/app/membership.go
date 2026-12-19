@@ -2,13 +2,17 @@ package app
 
 import (
 	"errors"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/repository"
 )
+
+var membershipVariant = regexp.MustCompile(`^[A-Za-z0-9_-]{12}$`)
 
 var membershipCards = map[string]struct {
 	name string
@@ -49,6 +53,15 @@ func (s *Service) SaveMembershipCard(actor *model.User, term string, in model.Me
 	if !ok {
 		return BadAuthRequest("不支持的会员卡周期")
 	}
+	id := "membership-" + term
+	if in.Variant != "" || in.Name != "" {
+		name := strings.TrimSpace(in.Name)
+		if !membershipVariant.MatchString(in.Variant) || name == "" || utf8.RuneCountInString(name) > 48 || strings.ContainsAny(name, "\r\n\x00") {
+			return BadAuthRequest("请设置有效的会员卡档位和名称")
+		}
+		id += "-" + in.Variant
+		card.name = name
+	}
 	group := strings.TrimSpace(in.MembershipGroup)
 	if group == "" || strings.TrimSpace(in.Currency) == "" || in.AmountFen <= 0 || in.AmountFen > 100_000_000 || in.CreditsMicrocredits < 0 || in.CreditsMicrocredits > maxTopupCreditsMicrocredits {
 		return BadAuthRequest("请设置有效的售价、币种、用户组和赠送积分")
@@ -57,7 +70,7 @@ func (s *Service) SaveMembershipCard(actor *model.User, term string, in model.Me
 	if err != nil {
 		return err
 	}
-	p := model.TopupProduct{ID: "membership-" + term, Kind: model.TopupProductKindMembership, Name: card.name, MembershipTerms: model.MembershipTerms{MembershipDays: card.days, MembershipGroup: group},
+	p := model.TopupProduct{ID: id, Kind: model.TopupProductKindMembership, Name: card.name, MembershipTerms: model.MembershipTerms{MembershipDays: card.days, MembershipGroup: group},
 		Enabled: in.Enabled, AmountFen: in.AmountFen, Currency: currency, CreditsMicrocredits: in.CreditsMicrocredits, SaleStrategy: model.TopupSaleStrategyUnlimited, SortOrder: card.days, CreatedBy: actor.ID, UpdatedBy: actor.ID}
 	if err := s.repo.SaveMembershipCard(&p); err != nil {
 		if errors.Is(err, repository.ErrMembershipGroupMissing) {

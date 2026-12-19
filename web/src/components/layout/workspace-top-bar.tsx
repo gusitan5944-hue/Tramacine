@@ -1,8 +1,5 @@
-import { Modal } from "antd";
-import { useAuthEntry } from "@/hooks/use-auth-entry";
-import { useUserFeedbackEnabled } from "@/lib/plugins/builtin/user-feedback";
-import { FeedbackModal } from "@/components/feedback/feedback-modal";
-import { ChevronRight, Coins, CirclePlus, Gem, Zap, Building2, Ellipsis, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { StorefrontButtons } from "@/components/storefront/storefront";
+import { ChevronRight, Coins, Zap, Ellipsis, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -39,13 +36,6 @@ export function WorkspaceTopBar({ sidebarOpen, onToggleSidebar }: { sidebarOpen:
     const { pathname } = useLocation();
     const teamId = teamIdFromPath(pathname);
     const home = !teamId;
-    const { openAuth } = useAuthEntry();
-    const feedbackEnabled = useUserFeedbackEnabled();
-    const [procurement, setProcurement] = useState<"info" | "feedback" | null>(null);
-    const shop = (category: "membership" | "credits") => {
-        if (!user) return openAuth({ preferDialog: true });
-        openWorkspaceWallet({ tab: "topup", category });
-    };
     const { availableMicrocredits } = useWalletBalance(user?.id, creditsEnabled && !teamsEnabled);
     const overview = useSpaceCreditOverview();
     const data = overview.isError ? undefined : overview.data;
@@ -115,31 +105,12 @@ export function WorkspaceTopBar({ sidebarOpen, onToggleSidebar }: { sidebarOpen:
             <div className="app-workspace-topbar-actions">
                 {home ? (
                     <div className="studio-wallet">
-                        {!compact && (
-                            <button type="button" onClick={() => setProcurement("info")}>
-                                <Building2 />
-                                企业采购
+                        <StorefrontButtons enabled={!user || creditsEnabled} compact={compact} />
+                        {user && creditsEnabled && (
+                            <button type="button" onClick={teamsEnabled ? openSpaceDirectory : () => openWorkspaceWallet()} aria-label={teamsEnabled ? spaceLabel : t("shell.openWallet", { balance })}>
+                                <Zap fill="currentColor" />
+                                {teamsEnabled ? spaceBalance : balance}
                             </button>
-                        )}
-                        {(!user || creditsEnabled) && (
-                            <>
-                                {!compact && (
-                                    <button type="button" className="studio-shop" onClick={() => shop("credits")}>
-                                        <CirclePlus />
-                                        积分超市
-                                    </button>
-                                )}
-                                <button type="button" className="studio-shop" onClick={() => shop("membership")}>
-                                    <Gem />
-                                    开通会员
-                                </button>
-                                {user && (
-                                    <button type="button" onClick={teamsEnabled ? openSpaceDirectory : () => openWorkspaceWallet()} aria-label={teamsEnabled ? spaceLabel : t("shell.openWallet", { balance })}>
-                                        <Zap fill="currentColor" />
-                                        {teamsEnabled ? spaceBalance : balance}
-                                    </button>
-                                )}
-                            </>
                         )}
                     </div>
                 ) : (
@@ -193,34 +164,6 @@ export function WorkspaceTopBar({ sidebarOpen, onToggleSidebar }: { sidebarOpen:
                     <WorkspaceAccountMenu home={home} showSpaceCredits={compact && creditsEnabled && teamsEnabled} />
                 </div>
             </div>
-            {procurement === "info" && (
-                <Modal open title="企业采购" width={440} onCancel={() => setProcurement(null)} footer={null}>
-                    <p className="mb-4">如需团队协作、批量积分或企业采购报价，请提供公司名称、预计使用人数和每月创作量，{user && feedbackEnabled ? "通过意见反馈联系管理员。" : "联系站点管理员咨询。"}</p>
-                    {user && teamsEnabled && (
-                        <Link to="/teams" onClick={() => setProcurement(null)}>
-                            公司与团队
-                        </Link>
-                    )}
-                    {user && feedbackEnabled && (
-                        <button type="button" className="studio-login" onClick={() => setProcurement("feedback")}>
-                            联系管理员
-                        </button>
-                    )}
-                    {!user && (
-                        <button
-                            type="button"
-                            className="studio-login"
-                            onClick={() => {
-                                setProcurement(null);
-                                openAuth({ preferDialog: true });
-                            }}
-                        >
-                            登录
-                        </button>
-                    )}
-                </Modal>
-            )}
-            {procurement === "feedback" && user && feedbackEnabled && <FeedbackModal open onClose={() => setProcurement(null)} />}
         </header>
     );
 }

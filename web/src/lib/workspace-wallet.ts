@@ -3,6 +3,7 @@ import { workspacePath, workspaceTeamId } from "./workspace-routes";
 export const WORKSPACE_WALLET_OPEN_EVENT = "wallet:open";
 
 export type WorkspaceWalletOpenDetail = {
+    productId?: string;
     paymentOrderId?: string;
     paymentInvalid?: boolean;
     /** 打开后所在的标签，默认“充值”。 */

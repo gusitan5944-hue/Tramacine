@@ -48,6 +48,8 @@ func registerMembershipRoutes(api, admin *gin.RouterGroup, svc *service.Service)
 			return
 		}
 		var in struct {
+			Variant   string `json:"variant"`
+			Name      string `json:"name"`
 			Enabled   *bool  `json:"enabled" binding:"required"`
 			Credits   *int64 `json:"creditsMicrocredits" binding:"required"`
 			Currency  string `json:"currency" binding:"required"`
@@ -58,7 +60,7 @@ func registerMembershipRoutes(api, admin *gin.RouterGroup, svc *service.Service)
 			fail(c, http.StatusBadRequest, err)
 			return
 		}
-		card := model.MembershipCardInput{Enabled: *in.Enabled, CreditsMicrocredits: *in.Credits, Currency: in.Currency, AmountFen: in.AmountFen, MembershipGroup: in.Group}
+		card := model.MembershipCardInput{Variant: in.Variant, Name: in.Name, Enabled: *in.Enabled, CreditsMicrocredits: *in.Credits, Currency: in.Currency, AmountFen: in.AmountFen, MembershipGroup: in.Group}
 		if err := svc.SaveMembershipCard(user, c.Param("term"), card); err != nil {
 			failService(c, err)
 			return

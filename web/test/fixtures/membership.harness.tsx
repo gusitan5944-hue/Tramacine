@@ -84,6 +84,11 @@ test("membership admin can save a single card and switch off sales independently
             await new Promise((resolve) => setTimeout(resolve, 20));
         });
         expect(host.querySelectorAll("form")).toHaveLength(4);
+        await clickButton("添加月卡档位");
+        expect(host.querySelectorAll("form")).toHaveLength(5);
+        expect(host.textContent).toContain("档位名称");
+        await clickButton("取消");
+        expect(host.querySelectorAll("form")).toHaveLength(4);
         await clickButton("保存月卡");
         await act(async () => {
             await new Promise((resolve) => setTimeout(resolve, 20));

@@ -8,6 +8,7 @@ import type { ColumnsType } from "antd/es/table";
 import dayjs, { type Dayjs } from "dayjs";
 import { Eye, Plus, RefreshCw, Search, Settings2, XCircle } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router";
 
 import { PaginationBar } from "@/pages/admin/components/admin-ui";
 import { paymentOrderGrantLabel } from "@/lib/payment-order-grant";
@@ -47,6 +48,7 @@ import { AdminDataTable, AdminExportButton, AdminRowActions, AdminStatusBadge, A
 import { AdminUserDetailDrawer } from "../components/admin-user-detail-drawer";
 import "./payments-page.css";
 import { MembershipCardsPanel } from "./membership-cards-panel";
+import { StorefrontEditor } from "./storefront-editor";
 import { Select } from "@/components/ui/base/select";
 
 type ProviderFormValues = {
@@ -112,7 +114,15 @@ function reconciliationStatus(run: PaymentReconciliationRun) {
 
 export default function AdminPaymentsPage() {
     const { message, modal } = App.useApp();
-    const [activeTab, setActiveTab] = useState("providers");
+    const [params, setParams] = useSearchParams();
+    const requestedTab = params.get("tab") ?? "";
+    const activeTab = ["products", "membership", "storefront", "orders", "reconciliation"].includes(requestedTab) ? requestedTab : "providers";
+    function setActiveTab(tab: string) {
+        const next = new URLSearchParams(params);
+        if (tab === "providers") next.delete("tab");
+        else next.set("tab", tab);
+        setParams(next, { replace: true });
+    }
     const [providers, setProviders] = useState<AdminPaymentProvider[]>([]);
     const [products, setProducts] = useState<TopupProduct[]>([]);
     const [loading, setLoading] = useState(true);
@@ -798,6 +808,11 @@ export default function AdminPaymentsPage() {
                         key: "membership",
                         label: "会员卡",
                         children: <MembershipCardsPanel products={products} loading={loading} defaultCurrency={defaultCurrency} reload={loadBase} />,
+                    },
+                    {
+                        key: "storefront",
+                        label: "商城页面",
+                        children: <StorefrontEditor products={products} loading={loading} />,
                     },
                     {
                         key: "orders",

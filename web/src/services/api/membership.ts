@@ -7,6 +7,6 @@ export const getMembership = () => http.get<MembershipStatus>("/payments/members
 export const setMembershipSales = (enabled: boolean) => http.put("/admin/payments/membership/sales", { enabled });
 export const membershipTerms = { week: "周卡", month: "月卡", quarter: "季卡", year: "年卡" } as const;
 export type MembershipTerm = keyof typeof membershipTerms;
-export function saveMembershipCard(term: MembershipTerm, input: { enabled: boolean; amountFen: number; currency: PaymentCurrency; creditsMicrocredits: number; membershipGroup: string }) {
+export function saveMembershipCard(term: MembershipTerm, input: { variant?: string; name?: string; enabled: boolean; amountFen: number; currency: PaymentCurrency; creditsMicrocredits: number; membershipGroup: string }) {
     return http.put(`/admin/payments/membership/cards/${term}`, input);
 }

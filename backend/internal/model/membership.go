@@ -20,6 +20,8 @@ type MembershipPeriod struct {
 }
 
 type MembershipCardInput struct {
+	Variant             string `json:"variant,omitempty"`
+	Name                string `json:"name,omitempty"`
 	Enabled             bool   `json:"enabled"`
 	Currency            string `json:"currency"`
 	AmountFen           int64  `json:"amountFen"`

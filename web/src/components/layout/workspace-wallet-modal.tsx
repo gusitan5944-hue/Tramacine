@@ -67,6 +67,7 @@ export function WorkspaceWalletHost() {
             creditsEnabled={creditsEnabled}
             initialTab={openDetail.tab}
             initialCategory={openDetail.category}
+            initialProductId={openDetail.productId}
             pendingPaymentOrderId={openDetail.paymentOrderId}
             paymentInvalid={openDetail.paymentInvalid}
             onClose={() => {
@@ -83,6 +84,7 @@ export function WorkspaceWalletModal({
     creditsEnabled = true,
     initialTab,
     initialCategory,
+    initialProductId,
     pendingPaymentOrderId,
     paymentInvalid,
 }: {
@@ -91,6 +93,7 @@ export function WorkspaceWalletModal({
     creditsEnabled?: boolean;
     initialTab?: WalletModalTab;
     initialCategory?: TopupCategory;
+    initialProductId?: string;
     pendingPaymentOrderId?: string;
     paymentInvalid?: boolean;
 }) {
@@ -157,8 +160,12 @@ export function WorkspaceWalletModal({
         setPage(1);
         void reloadWallet(1, initialTab === "income" ? "income" : "expenses");
         setPaymentsLoading(true);
+        let cancelled = false;
+        setProducts([]);
+        if (initialProductId) setSelectedProductId("");
         Promise.all([listTopupProducts(), listPaymentProviders(), getPaymentSettings()])
             .then(([productResult, providerResult, settingsResult]) => {
+                if (cancelled) return;
                 const enabledProducts = productResult.products.filter((item) => item.enabled);
                 const usableProviders = providerResult.providers.filter((item) => item.enabled && item.pluginEnabled && item.configured);
                 const options = paymentOptionsFromProviders(usableProviders);
@@ -167,16 +174,29 @@ export function WorkspaceWalletModal({
                 setUsdCnyRate(settingsResult.settings.usdCnyRate || "");
                 // 从容量入口进入时优先选中存储空间套餐。
                 const preferred = enabledProducts.filter((item) => !initialCategory || initialCategory === "all" || item.kind === initialCategory);
-                setSelectedProductId((current) =>
-                    current && enabledProducts.some((item) => item.id === current) && !initialCategory
-                        ? current
-                        : preferred.find((item) => item.canPurchase)?.id || (initialCategory === "membership" ? "" : enabledProducts.find((item) => item.canPurchase)?.id || ""),
-                );
+                if (initialProductId) {
+                    const requested = preferred.find((item) => item.id === initialProductId && item.canPurchase);
+                    setSelectedProductId(requested?.id ?? "");
+                    if (!requested) message.error(t("account.wallet.productUnavailable"));
+                } else {
+                    setSelectedProductId((current) =>
+                        current && enabledProducts.some((item) => item.id === current) && !initialCategory
+                            ? current
+                            : preferred.find((item) => item.canPurchase)?.id || (initialCategory === "membership" ? "" : enabledProducts.find((item) => item.canPurchase)?.id || ""),
+                    );
+                }
                 setSelectedOptionKey((current) => (current && options.some((item) => item.key === current) ? current : options[0]?.key || ""));
             })
-            .catch((error) => message.error(error instanceof Error ? error.message : t("account.wallet.configLoadFailed")))
-            .finally(() => setPaymentsLoading(false));
-    }, [open]);
+            .catch((error) => {
+                if (!cancelled) message.error(error instanceof Error ? error.message : t("account.wallet.configLoadFailed"));
+            })
+            .finally(() => {
+                if (!cancelled) setPaymentsLoading(false);
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [open, initialProductId, initialCategory, initialTab]);
 
     useEffect(() => {
         if (!open || !paymentInvalid) return;

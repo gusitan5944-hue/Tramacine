@@ -417,6 +417,7 @@ type (
 	UserGroupView                          = app.UserGroupView
 	PublicUserGroup                        = app.PublicUserGroup
 	PaymentSettings                        = app.PaymentSettings
+	Storefront                             = app.Storefront
 	UpdateWorkflowStepRequest              = app.UpdateWorkflowStepRequest
 	WorkbenchToolInput                     = app.WorkbenchToolInput
 	WorkbenchPresetInput                   = app.WorkbenchPresetInput

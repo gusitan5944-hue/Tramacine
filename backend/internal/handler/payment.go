@@ -215,6 +215,33 @@ func RegisterPaymentRoutes(r *gin.RouterGroup, svc *service.Service) {
 		ok(c, gin.H{"settings": settings})
 	})
 	admin := r.Group("/admin/payments")
+	r.GET("/public/storefront", func(c *gin.Context) {
+		page, err := svc.PublicStorefront()
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, gin.H{"page": page})
+	})
+	admin.PUT("/storefront", func(c *gin.Context) {
+		user, err := currentUser(c, svc)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 1<<20)
+		var request service.Storefront
+		if err := c.ShouldBindJSON(&request); err != nil {
+			fail(c, http.StatusBadRequest, err)
+			return
+		}
+		page, err := svc.UpdateStorefront(user, request)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, gin.H{"page": page})
+	})
 	registerMembershipRoutes(r, admin, svc)
 	registerPaymentExportRoutes(admin, svc)
 	admin.GET("/settings", func(c *gin.Context) {

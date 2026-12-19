@@ -1,0 +1,120 @@
+.store-editor {
+    max-width: 1100px;
+    margin-block: 12px 44px;
+}
+.store-toolbar,
+.store-row-bar,
+.store-image {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.store-toolbar,
+.store-image {
+    flex-wrap: wrap;
+    margin: 12px 0;
+}
+.store-toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    padding: 12px 0;
+    background: var(--background);
+}
+.store-editor p {
+    font-size: 13px;
+    color: var(--muted-foreground);
+    margin: 6px 0 16px;
+}
+.store-editor h3 {
+    font-size: 16px;
+    font-weight: 600;
+    margin: 24px 0 12px;
+}
+.store-fields {
+    display: grid;
+    gap: 14px;
+    grid-template-columns: repeat(auto-fit, minmax(min(235px, 100%), 1fr));
+    margin-bottom: 16px;
+}
+.store-field {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    font-size: 13px;
+    min-width: 0;
+}
+.store-field :is(.ant-select, .ant-input-number) {
+    width: 100%;
+}
+.store-image .store-field {
+    flex: 1;
+    min-width: 160px;
+}
+.store-image img {
+    width: 76px;
+    height: 76px;
+    object-fit: contain;
+    border-radius: 8px;
+}
+.store-upload {
+    position: relative;
+    overflow: hidden;
+    cursor: pointer;
+    color: var(--primary);
+    padding: 6px 9px;
+}
+.store-upload input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+    width: 100%;
+}
+.store-upload:focus-within {
+    outline: 2px solid var(--primary);
+}
+.store-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    margin: 12px 0;
+}
+.store-rows > button {
+    align-self: flex-start;
+}
+.store-row {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+}
+.store-row-bar {
+    padding: 8px 12px;
+    background: color-mix(in srgb, var(--foreground) 3%, transparent);
+}
+.store-row-bar > button:first-child {
+    padding: 4px;
+    text-align: left;
+    flex: 1;
+    cursor: pointer;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.store-row-content {
+    padding: 16px;
+}
+.store-row-content > .store-field + .store-field {
+    margin-top: 10px;
+}
+@media (max-width: 600px) {
+    .store-row-content {
+        padding: 9px;
+    }
+    .store-row-bar {
+        padding: 6px;
+        gap: 4px;
+    }
+    .store-toolbar {
+        position: static;
+    }
+}

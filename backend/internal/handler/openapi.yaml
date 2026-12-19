@@ -293,6 +293,25 @@ paths:
         "409": { $ref: "#/components/responses/Error" }
         "502": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
+  /public/storefront:
+    get:
+      summary: 读取商城页面公开配置
+      security: []
+      responses:
+        "200": { description: "data.page 包含企业采购、积分分区、会员套餐、模型估算和常见问题。未配置时为 null" }
+  /admin/payments/storefront:
+    put:
+      tags: [admin]
+      summary: 保存商城页面公开配置
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [groups, plans, rates, faq] }
+      responses:
+        "200": { description: "data.page 为保存后的公开配置" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
   /payments/membership:
     get:
       summary: 查询本人当前与后续会员时段
@@ -325,6 +344,8 @@ paths:
               type: object
               required: [amountFen, currency, membershipGroup, creditsMicrocredits, enabled]
               properties:
+                variant: { type: string, pattern: '^[A-Za-z0-9_-]{12}$', description: 同周期附加档位的固定标识，与 name 同时提供 }
+                name: { type: string, minLength: 1, maxLength: 48, description: 附加会员卡名称 }
                 amountFen: { type: integer, minimum: 1, maximum: 100000000 }
                 currency: { type: string, enum: [CNY, USD] }
                 membershipGroup: { type: string, minLength: 1 }

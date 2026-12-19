@@ -30,6 +30,16 @@ description: 信封、错误码与 OpenAPI
 
 所有云存储上传均登记存储位置。旧资源没有绑定时，仅在资源的供应商、Endpoint、Bucket 与平台配置完全一致，且当前用户的个人存储历史不匹配时，补齐平台归属后继续导出；明确个人配置版本、失效绑定或归属不明仍拒绝站内共享。补齐使用物理文件条件更新，不覆盖并发迁移或已有绑定。
 
+## 工作台商城
+
+`GET /api/public/storefront` 公开返回 `data.page`。未设置时为 `null`，前台根据可用商品生成默认页面，缺少商品时展示标记为示例的卡片。访客无法访问登录后的支付商品接口。
+
+管理员通过「支付充值 → 商城页面」编辑，`PUT /api/admin/payments/storefront` 整体保存到系统设置 `payment_storefront`，生成管理审计记录。正文上限 1 MB。公开内容包含采购联系方式、会员悬停卡、横幅、倒计时、积分分区 `groups`、会员套餐 `plans`、估算参数 `rates` 和常见问题 `faq`。图片可使用站内路径、HTTPS 地址或不超过 256 KB 的 PNG、JPEG、WebP 数据。地址和图片必须适合公开展示。
+
+积分卡的 `offer` 和会员套餐的 `offers` 通过 `productId` 关联对应类型的商品。未绑定的规格只能展示和咨询。已绑定的售价、币种、积分数、会员周期及销售状态来自 `GET /api/payments/products`。保存页面不会修改商品、会员开关或计费规则。模型分区及权益说明仅用于页面展示，实际积分和权限由关联商品决定。自选充值按现有商品档位选择，进入积分中心后再次确认商品与支付方式。
+
+在「支付充值 → 会员卡」可以给同一周期添加多张独立定价的会员卡。`PUT /api/admin/payments/membership/cards/{term}` 传入 `variant` 与 `name` 时按周期和档位保存。档位标识为 12 位字母、数字、下划线或短横线，编辑时保持不变。省略两项时保存该周期的基础卡。会员销售开关统一控制基础卡和附加档位。
+
 ## 发现广场与首页展示模式
 
 `GET /api/public/home-hall` 可匿名读取首页展示模式，返回 `homeHallMode`（`inspirations`、`discover` 或 `both`）和 `inspirationSourcesVisible`。响应带 `Cache-Control: no-store`。旧配置没有该字段时按 `inspirations` 处理。

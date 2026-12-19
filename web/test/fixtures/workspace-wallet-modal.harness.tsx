@@ -55,7 +55,7 @@ const income: WalletHistoryEntry = {
     createdAt,
 };
 
-async function renderWallet(initialTab: "income" | "history" = "history") {
+async function renderWallet(initialTab: "income" | "history" | "topup" = "history", productId?: string) {
     const requests: WalletRequest[] = [];
     apiClient.defaults.adapter = async (request) => {
         const response = (data: unknown) => ({ status: 200, statusText: "OK", headers: {}, config: request, data: { code: 0, data } });
@@ -81,7 +81,7 @@ async function renderWallet(initialTab: "income" | "history" = "history") {
         }
         switch (request.url) {
             case "/payments/products":
-                return response({ products: [] });
+                return response({ products: productId ? ["first", "second"].map((id) => ({ id, name: id, kind: "credits", enabled: true, canPurchase: true, currency: "CNY", amountFen: 100, creditsMicrocredits: 1_000_000 })) : [] });
             case "/payments/providers":
                 return response({ providers: [] });
             case "/payments/settings":
@@ -103,7 +103,7 @@ async function renderWallet(initialTab: "income" | "history" = "history") {
             <MemoryRouter>
                 <QueryClientProvider client={queryClient}>
                     <App>
-                        <WorkspaceWalletModal open initialTab={initialTab} onClose={() => {}} />
+                        <WorkspaceWalletModal open initialTab={initialTab} initialCategory={productId ? "credits" : undefined} initialProductId={productId} onClose={() => {}} />
                     </App>
                 </QueryClientProvider>
             </MemoryRouter>,
@@ -118,6 +118,19 @@ async function renderWallet(initialTab: "income" | "history" = "history") {
         },
     };
 }
+
+test("storefront checkout selects the exact product or stays unselected if removed", async () => {
+    for (const id of ["second", "removed"]) {
+        const modal = await renderWallet("topup", id);
+        try {
+            await act(async () => modal.requests[0]!.reply([], 0));
+            const selected = document.querySelector(".wallet-topup-card.is-selected .wallet-topup-card-name");
+            expect(selected?.textContent ?? "").toBe(id === "second" ? "second" : "");
+        } finally {
+            await modal.close();
+        }
+    }
+});
 
 async function clickButton(label: string) {
     const button = [...document.querySelectorAll<HTMLButtonElement>("button")].find((item) => item.textContent?.replace(/\s/g, "") === label || item.getAttribute("aria-label") === label);

@@ -587,8 +587,20 @@ export default function CreatePage() {
             .then(({ skills }) => {
                 if (isSkillLibraryAccessCurrent(access)) setAddedSkills(skills);
             })
-            .catch(() => setAddedSkills([]));
+            .catch(() => {
+                if (isSkillLibraryAccessCurrent(access)) addedSkillsRequestedRef.current = false;
+            });
     }, []);
+    useEffect(() => {
+        if (!canUseSkills) return;
+        const refresh = () => {
+            if (!addedSkillsRequestedRef.current) return;
+            addedSkillsRequestedRef.current = false;
+            loadAddedSkills();
+        };
+        window.addEventListener("canvas-skills-changed", refresh);
+        return () => window.removeEventListener("canvas-skills-changed", refresh);
+    }, [canUseSkills, loadAddedSkills]);
 
     useEffect(() => {
         if (isEmpty || !followLatestMessageRef.current) return;

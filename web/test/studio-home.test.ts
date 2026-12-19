@@ -5,6 +5,36 @@ import { catalogIdOf } from "../src/lib/inspirations/catalog";
 import { canvasColumns, matchesChatTheme, films, previewFor, studioWorks } from "../src/pages/create/studio-works";
 import { createStudioTemplate } from "../src/pages/create/studio-template";
 import { prepareStudioEntry, takeStudioEntry } from "../src/lib/canvas/studio-entry";
+import { insertStudioSkill, rankStudioSkills, studioSkillSearch } from "../src/pages/create/studio-skill-search";
+import { studioSkillFile } from "../src/pages/create/studio-skill-file";
+import { unzipSync } from "fflate";
+
+test("slash search ranks exact and partial titles ahead of body matches", () => {
+    const all = ["剧本", "电影分镜", "分镜表", "分镜"].map((skillName) => ({ skillName, description: "含分镜" }));
+    expect(rankStudioSkills(all, "分镜").map((s) => s.skillName)).toEqual(["分镜", "分镜表", "电影分镜", "剧本"]);
+    expect(rankStudioSkills(all, "")[0].skillName).toBe("剧本");
+});
+
+test("slash searches at the caret and leaves ordinary paths and URLs alone", () => {
+    expect(studioSkillSearch("/", 1)).toEqual({ start: 0, end: 1, keyword: "" });
+    expect(studioSkillSearch("前文/海报后文", 5)).toEqual({ start: 2, end: 5, keyword: "海报" });
+    for (const value of ["https://example.org/", "a/b", "/海报生成器 ", "16/9", "C:/", "/海报\n"]) expect(studioSkillSearch(value, value.length)).toBeNull();
+});
+
+test("skill selection replaces only the query and keeps a boundary for Agent mentions", () => {
+    expect(insertStudioSkill("前文/海报后文", 2, 5, "海报设计")).toEqual({ value: "前文 /海报设计 后文", caret: 9 });
+    expect(insertStudioSkill("/a", 0, 2, "A B")).toEqual({ value: "/A B ", caret: 5 });
+});
+
+test("local skill imports keep relative resources, omit hidden files and require an entry", async () => {
+    const file = (path: string) => Object.defineProperty(new File(["# Test\n\nDescription."], path.split("/").pop()!), "webkitRelativePath", { value: path });
+    const doc = new File(["# Skill\n\nDemo."], "SKILL.md");
+    expect(await studioSkillFile([doc])).toBe(doc);
+    const bundle = await studioSkillFile([file("demo/SKILL.md"), file("demo/refs/story.md"), file("demo/.env"), file("demo/.git/config")]);
+    expect(Object.keys(unzipSync(new Uint8Array(await bundle.arrayBuffer())))).toEqual(["SKILL.md", "refs/story.md"]);
+    await expect(studioSkillFile([file("demo/notes.md")])).rejects.toThrow("SKILL.md");
+    await expect(studioSkillFile([new File(["?"], "test.txt")])).rejects.toThrow("Markdown");
+});
 
 test("recent projects leave one to four grid columns for the new canvas", () => {
     expect([0, 1, 2, 3, 4, 12].map(canvasColumns)).toEqual([4, 3, 2, 1, 1, 1]);

@@ -1,8 +1,11 @@
 package handler
 
 import (
+	"archive/zip"
+	"bytes"
 	"encoding/json"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -86,6 +89,51 @@ func skillAuthorizationRequest(router *gin.Engine, method, target, actor string,
 	out := httptest.NewRecorder()
 	router.ServeHTTP(out, req)
 	return out
+}
+
+func TestStudioImportPrivateSkill(t *testing.T) {
+	router, db, _ := skillAuthorizationFixture(t)
+	for _, name := range []string{"story.md", "folder.zip"} {
+		var body bytes.Buffer
+		writer := multipart.NewWriter(&body)
+		_ = writer.WriteField("isPrivate", "false")
+		_ = writer.WriteField("ownerUid", "skill-admin")
+		file, err := writer.CreateFormFile("file", name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data := []byte("# " + name + "\n\nBuild a storyboard.")
+		if name == "folder.zip" {
+			pkg := zip.NewWriter(file)
+			entry, err := pkg.Create("story/SKILL.md")
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, _ = entry.Write(data)
+			if err := pkg.Close(); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			_, _ = file.Write(data)
+		}
+		_ = writer.Close()
+		req := httptest.NewRequest(http.MethodPost, "/api/skills/import-private", &body)
+		req.Header.Set("Content-Type", writer.FormDataContentType())
+		req.AddCookie(&http.Cookie{Name: service.SessionCookieName, Value: "skill-member.skill-access-token"})
+		out := httptest.NewRecorder()
+		router.ServeHTTP(out, req)
+		var skill model.Skill
+		if out.Code != http.StatusOK || db.First(&skill, "name = ?", name).Error != nil || !skill.IsPrivate || skill.OwnerID != "skill-member" {
+			t.Fatalf("private import failed: %d %s", out.Code, out.Body.String())
+		}
+		var state model.UserSkillState
+		if db.First(&state, "skill_id = ? AND user_id = ?", skill.ID, skill.OwnerID).Error != nil || !state.Added || state.AgentMode != model.UserSkillAgentModeManual {
+			t.Fatal("import should be installed for manual invocation")
+		}
+		if other := skillAuthorizationRequest(router, http.MethodGet, "/api/skills/"+skill.ID, "skill-admin", nil); other.Code != http.StatusForbidden {
+			t.Fatal("private import visible to another account")
+		}
+	}
 }
 
 func TestSkillRoutesRejectUnauthorizedRequestsBeforeReadingInput(t *testing.T) {

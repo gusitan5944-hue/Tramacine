@@ -159,7 +159,10 @@ export class AgentStreamError extends Error {
     }
 }
 
+export type AgentMediaModels = Partial<Record<"image" | "video", { selection: import("@/lib/canvas/generation-contract").ModelSelection; size?: string; resolution?: string }>>;
+
 export type CreateAgentRunInput = {
+    mediaModels?: AgentMediaModels;
     pageContext?: import("@/lib/agent-page-context").AgentPageContext;
     reasoningMode?: AgentReasoningMode;
     profileRevision?: string;

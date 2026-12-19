@@ -26,6 +26,8 @@ const cloudAgentOperation = "cloud_agent"
 // turns reference the previous run, not a mutable in-memory conversation. This
 // reuses transactional billing, worker leases, cancellation and text replay.
 type CloudAgentRequest struct {
+	// 只约束本轮画布媒体生成，和对话使用的文本模型分开。
+	MediaModels map[string]cloudAgentMediaPreference `json:"mediaModels,omitempty"`
 	// PageContext 是当前页面冻结的业务对象身份；镜头工具只允许在这份上下文内读写。
 	PageContext     *CloudAgentPageContext `json:"pageContext,omitempty"`
 	ReasoningMode   string                 `json:"reasoningMode,omitempty"`
@@ -166,6 +168,19 @@ func validateCloudAgentRequest(req *CloudAgentRequest) error {
 	}
 	if err := validateCloudAgentPrompt(req.Prompt, 16000); err != nil {
 		return err
+	}
+	for mode, preference := range req.MediaModels {
+		if req.CanvasID == "" || (mode != "image" && mode != "video") || preference.Selection.Validate() != nil {
+			return BadAuthRequest("画布生成模型设置无效")
+		}
+		for _, field := range []struct {
+			value string
+			limit int
+		}{{preference.Selection.ChannelID, 80}, {preference.Selection.LogicalModelID, 80}, {preference.Selection.ModelKey, 160}, {preference.Size, 64}, {preference.Resolution, 64}} {
+			if field.value != "" && validateCloudAgentID(field.value, "生成模型参数", field.limit) != nil {
+				return BadAuthRequest("画布生成模型参数无效")
+			}
+		}
 	}
 	req.Prompt = strings.TrimSpace(req.Prompt)
 	if err := validateCloudAgentID(req.IdempotencyKey, "幂等键", 128); err != nil || utf8.RuneCountInString(req.IdempotencyKey) < 8 {

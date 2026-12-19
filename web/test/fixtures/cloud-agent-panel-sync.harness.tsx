@@ -36,6 +36,7 @@ const awaitImportHistory = await import("@/services/cloud-agent-history");
 const realRefreshCloudAgentConversations = awaitImportHistory.refreshCloudAgentConversations;
 const skillsApi = await import("@/services/api/skills");
 const { setActiveUserScope } = await import("@/lib/user-scope");
+const { prepareStudioEntry } = await import("@/lib/canvas/studio-entry");
 const { defaultModelCapabilityConfig } = await import("@/lib/model-capabilities");
 const { useUserStore } = await import("@/stores/use-user-store");
 const { useGlobalAgentStore } = await import("@/stores/use-global-agent-store");
@@ -79,12 +80,26 @@ const MotionBox = ({ children, className, style }: any) => (
 mock.module("motion/react", () => ({ AnimatePresence: ({ children }: any) => children, motion: { aside: MotionBox, div: MotionBox }, useReducedMotion: () => true }));
 mock.module("antd", () => ({
     App: { useApp: () => ({ message: { info: silent, error: silent, warning: silent, success: silent } }) },
+    Switch: (props: any) => <button aria-label={props["aria-label"]} aria-pressed={props.checked} onClick={() => props.onChange(!props.checked)} />,
+    InputNumber: () => null,
+    Select: () => null,
     Dropdown: ({ children }: any) => children,
     Button: ({ children, loading: _loading, icon, size: _size, ...props }: any) => (
         <button {...props}>
             {icon}
             {children}
         </button>
+    ),
+}));
+mock.module("@/components/ui/product/app-modal", () => ({
+    AppModal: ({ children, onOk, onCancel, okText, okButtonProps }: any) => (
+        <div role="dialog">
+            {children}
+            <button data-cancel onClick={onCancel} />
+            <button data-confirm onClick={onOk} disabled={okButtonProps.disabled}>
+                {okText}
+            </button>
+        </div>
     ),
 }));
 mock.module("@/services/api/agent", () => ({
@@ -110,8 +125,12 @@ mock.module("@/services/api/agent", () => ({
         if (sendOverride) return sendOverride();
         return { run: { ...makeRun("submitted-child"), canvasId: input.canvasId, pageContext: input.pageContext, parentId: id, userPrompt: input.prompt, idempotencyKey: input.idempotencyKey } };
     },
-    createAgentRun: async () => {
+    createAgentRun: async (input: any) => {
         generated++;
+        if (sendOverride) {
+            sendInputs.push(input);
+            return sendOverride();
+        }
         throw new Error("不应新建独立轮次");
     },
     decideAgentApproval: async () => {
@@ -334,6 +353,88 @@ async function mount(
     };
 }
 afterAll(() => dom.happyDOM.abort());
+
+async function enterStudio(mode: "auto" | "request_approval", importing?: Promise<[]>) {
+    const mounted = await mount({ ...chat("existing", makeRun("old")), draft: "原有输入" }, []);
+    prepareStudioEntry("shared-canvas", {
+        kind: "agent",
+        prompt: "日出时的海面",
+        generationMode: mode,
+        mediaModels: { video: { selection: { kind: "logical", logicalModelId: "video-1" }, size: "16:9" } },
+        files: [],
+        assets: importing ? [{ kind: "text", title: "脚本", content: "参考文字" }] : [],
+    });
+    await act(async () => {
+        const { canvas, setCanvas } = useGlobalAgentStore.getState();
+        setCanvas({ ...canvas!, insertAgentFiles: () => [], insertAgentAssets: async () => importing ?? [] });
+        await settle();
+    });
+    return mounted;
+}
+
+test("从首页带入的素材尚在读取或未能插入时，不能提交缺少附件的草稿", async () => {
+    const importing = Promise.withResolvers<[]>();
+    const mounted = await enterStudio("request_approval", importing.promise);
+    try {
+        const confirm = mounted.host.querySelector<HTMLButtonElement>("[data-confirm]")!;
+        expect(confirm.disabled).toBe(true);
+        expect(mounted.host.textContent).toContain("正在添加参考素材");
+        await act(async () => {
+            importing.resolve([]);
+            await settle();
+        });
+        expect(confirm.disabled).toBe(true);
+        expect(mounted.host.textContent).toContain("核对已添加的附件数量");
+        expect(generated).toBe(0);
+        expect(sendInputs).toHaveLength(0);
+    } finally {
+        await mounted.close();
+    }
+});
+
+test("画布创作进入独立新对话，关闭设置不发送、不授权，保留两份草稿", async () => {
+    const mounted = await enterStudio("auto");
+    try {
+        expect(composer.prompt).toBe("日出时的海面");
+        expect(mounted.host.querySelector('[aria-label="自动生成"]')?.getAttribute("aria-pressed")).toBe("true");
+        await act(async () => mounted.host.querySelector<HTMLButtonElement>("[data-cancel]")!.click());
+        await focus();
+        await persist();
+        expect(mounted.host.querySelector('[role="dialog"]')).toBeNull();
+        expect(composer.prompt).toBe("日出时的海面");
+        expect(local.find((item) => item.id === "existing")?.draft).toBe("原有输入");
+        expect(local.find((item) => item.id === activeId)?.permissionMode).toBe("request_approval");
+        expect(generated).toBe(0);
+        expect(sendInputs).toHaveLength(0);
+    } finally {
+        await mounted.close();
+    }
+});
+
+test("画布创作只在确认时新建一轮，采用最后选择的权限，提醒积分不改变实际预算", async () => {
+    const mounted = await enterStudio("request_approval");
+    try {
+        capabilitiesOverride = async () => ({ permissionModes: ["request_approval", "auto"], skills: true });
+        sendOverride = async () => ({ run: makeRun("studio") });
+        const automatic = mounted.host.querySelector<HTMLButtonElement>('[aria-label="自动生成"]')!;
+        expect(automatic.getAttribute("aria-pressed")).toBe("false");
+        await act(async () => automatic.click());
+        expect(generated).toBe(0);
+        await act(async () => {
+            const confirm = mounted.host.querySelector<HTMLButtonElement>("[data-confirm]")!;
+            confirm.click();
+            confirm.click();
+            await settle();
+        });
+        expect(generated).toBe(1);
+        expect(sent).toHaveLength(0);
+        expect(sendInputs).toHaveLength(1);
+        expect(sendInputs[0]).toMatchObject({ canvasId: "shared-canvas", permissionMode: "auto", prompt: "日出时的海面", budget: { maxCredits: 200 }, mediaModels: { video: { selection: { kind: "logical", logicalModelId: "video-1" }, size: "16:9" } } });
+    } finally {
+        await mounted.close();
+    }
+});
+
 function configureModels(ambiguous: boolean, thinking?: TextThinkingConfig) {
     const entry = (id: string, model: string, price: number) =>
         createModelChannel({

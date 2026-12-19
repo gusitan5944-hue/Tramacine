@@ -10,6 +10,31 @@ import (
 	"yingce/backend/internal/repository"
 )
 
+func TestStudioMediaModelSelection(t *testing.T) {
+	req := CloudAgentRequest{CanvasID: "canvas", Prompt: "test", ChannelID: "channel", ChannelModelKey: "text", PermissionMode: "request_approval", IdempotencyKey: "studio-case-1"}
+	req.Budget.MaxCredits = 200
+	base := cloudAgentFingerprint(req, "")
+	req.MediaModels = map[string]cloudAgentMediaPreference{
+		"video": {Selection: contract.ModelSelection{Kind: "logical", LogicalModelID: "chosen"}, Size: "9:16", Resolution: "720p"},
+	}
+	if err := validateCloudAgentRequest(&req); err != nil || cloudAgentFingerprint(req, "") == base {
+		t.Fatalf("media preferences should be accepted and fingerprinted: %v", err)
+	}
+	state := &cloudAgentRuntime{Request: req}
+	args := cloudAgentMediaArgs{Mode: "video", NodeID: "new", ChannelID: "provider", ChannelModelKey: "other"}
+	s := &Service{}
+	if err := s.resolveCloudAgentMediaConfiguration(&args, state, "{}", map[string]any{"nodes": []any{}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if args.LogicalModelID != "chosen" || args.ChannelID != "" || args.ChannelModelKey != "" || args.Size != "9:16" || args.Quality != "720p" {
+		t.Fatalf("incorrect model selection: %+v", args)
+	}
+	req.MediaModels["image"] = cloudAgentMediaPreference{Selection: contract.ModelSelection{Kind: "channel", ChannelID: "provider"}}
+	if validateCloudAgentRequest(&req) == nil {
+		t.Fatal("incomplete channel selection was accepted")
+	}
+}
+
 func TestCloudAgentImageApprovalTreatsAutomaticQualityAsUnspecified(t *testing.T) {
 	for _, quality := range []string{"auto", "any", "AUTO"} {
 		resolved := map[string]any{"mode": "image", "config": map[string]any{"size": "16:9", "quality": "auto"}, "capabilityOptions": map[string]any{"size": "16:9"}}

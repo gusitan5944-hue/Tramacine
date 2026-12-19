@@ -26,7 +26,8 @@ import {
     replaceAgentPastedText,
 } from "@/lib/canvas/agent-composer-attachments";
 import type { InsertAssetPayload } from "@/components/canvas/asset-picker-modal";
-import { takeStudioEntry } from "@/lib/canvas/studio-entry";
+import { peekStudioEntry, takeStudioEntry, type StudioGenerationMode } from "@/lib/canvas/studio-entry";
+import { StudioAgentConfirmation, useStudioAgentAlerts, type StudioSettings } from "./studio-agent-confirmation";
 import type { CloudAgentChatAttachment } from "./canvas-cloud-agent-attachments";
 import { useAssetStore } from "@/stores/use-asset-store";
 import { saveAs } from "file-saver";
@@ -285,6 +286,8 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
     const [settingsSection, setSettingsSection] = useState<"mcp" | undefined>();
     const [settingsMcpTab, setSettingsMcpTab] = useState<AgentMCPDestination>("connections");
     const [run, setRun] = useState<AgentRun | null>(null);
+    const [studioDraft, setStudioDraft] = useState<{ canvasId: string; conversationId: string; mode: StudioGenerationMode; attachments: number; importing: boolean; mediaModels?: StudioSettings["mediaModels"] } | null>(null);
+    const trackStudioRun = useStudioAgentAlerts(accountScope, canvasId, run);
     const [contextUsage, setContextUsage] = useState<AgentContextUsage>(() => emptyAgentContextUsage(""));
     const [connectionStatus, setConnectionStatus] = useState<"connecting" | "connected" | "reconnecting" | "disconnected">("connecting");
     const [connectionEpoch, setConnectionEpoch] = useState(0);
@@ -1664,8 +1667,9 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
 
     // 发起新一轮：输入框发送、回答提问、点选项卡片、重试待确认请求，以及队列出队都走这里。
     // 队列项带着入队时的设置快照，幂等键就是队列项 ID；其余入口用当前设置。
-    const submit = async (override?: string, options?: AgentDraftPresentation & { outboxItem?: AgentOutboxItem; composerExtras?: ComposerExtras }): Promise<"sent" | "skipped" | "failed"> => {
+    const submit = async (override?: string, options?: AgentDraftPresentation & { outboxItem?: AgentOutboxItem; composerExtras?: ComposerExtras; studio?: StudioSettings }): Promise<"sent" | "skipped" | "failed"> => {
         const submitLocationEpoch = currentLocation.current.epoch;
+        const studio = options?.studio;
         const outboxItem = options?.outboxItem;
         const composerExtras = outboxItem ? undefined : options?.composerExtras;
         if (!accountIsCurrent() || cloudMissing || cloudOpeningRef.current || (canvasId && !cloudHistoryReady && !pendingSubmission.current?.request) || (modelRestoreError && !pendingSubmission.current?.request && !outboxItem)) return "skipped";
@@ -1720,6 +1724,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
         let outboxReleased = false;
         let bubbleId: string | undefined;
         const settings = outboxItem ? outboxItem.settings : currentRunSettings();
+        if (studio) settings.permissionMode = studio.mode;
         try {
             const effectiveModel = options?.requiresVision ? selectImageInspectionModel(config, settings.model) : settings.model;
             if (options?.requiresVision && !effectiveModel) throw new Error("当前没有配置支持图片输入的文本模型，请在模型能力设置中为一个文本模型开启图片输入后重试");
@@ -1762,6 +1767,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
                     focusNodeIds: target.canvasId ? focus.focusNodeIds : [],
                     focusNodeOmittedCount: target.canvasId ? focus.focusNodeOmittedCount : 0,
                     permissionMode: settings.permissionMode,
+                    mediaModels: studio?.mediaModels,
                     contextScope: target.canvasId ? settings.contextScope : [],
                     budget: {
                         maxCredits: positiveNumber(settings.maxCredits),
@@ -1813,7 +1819,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
                             messages: nextMessages,
                             run,
                             model: request.model || effectiveModel || undefined,
-                            permissionMode,
+                            permissionMode: studio?.mode ?? permissionMode,
                             skillIds: usableSkillIds,
                             createdAt: existing?.createdAt || now,
                             updatedAt: now,
@@ -1838,6 +1844,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
             const result = submission.parentRunId ? await sendAgentMessage(submission.parentRunId, request) : await createAgentRun(request);
             accepted = true;
             if (accountIsCurrent() && currentScope.current === scope) {
+                if (canvasId && currentAgentTarget().canvasId === canvasId && canvasId === result.run.canvasId) trackStudioRun(result.run.id, studio);
                 submittedPageRun.current = { runId: result.run.id, epoch: submitLocationEpoch };
                 replayCursorRef.current = { runId: result.run.id, seq: 0 };
                 cloudRunTransitionRef.current = result.run.id;
@@ -2234,6 +2241,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
             ...current.filter((conversation) => conversation.messages.length > 0 || conversation.run || conversation.draft?.trim()),
         ]);
         setView("chat");
+        return id;
     };
 
     const restoreConversation = (conversation: CloudAgentConversation) => {
@@ -2452,19 +2460,46 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
         }
         if (payloads.length > room) void appMessage.warning(`每条消息最多 ${AGENT_ATTACHMENT_MAX} 个附件，只添加了前 ${room} 个`);
         try {
-            appendInsertedNodes(await insertAgentAssets(payloads.slice(0, room)));
+            const nodes = await insertAgentAssets(payloads.slice(0, room));
+            if (accountIsCurrent() && currentAgentTarget().canvasId === canvasId) appendInsertedNodes(nodes);
         } catch {
             // 画布已经提示了失败原因。
         }
     };
+    const canStartStudioChat = canSwitchConversation();
     useEffect(() => {
         if (!canvasId || !open || !insertAgentFiles || !insertAgentAssets || !historyHydrated || !pendingHydrated || cloudOpeningId) return;
-        const entry = takeStudioEntry(canvasId, true);
+        const entry = peekStudioEntry(canvasId, true);
         if (entry?.kind !== "agent") return;
-        if (entry.prompt) useGlobalAgentStore.getState().requestPrefill({ text: entry.prompt, target: currentAgentTarget() });
+        if (entry.generationMode) {
+            if (!canStartStudioChat) {
+                void appMessage.info({ key: "studio-agent-waiting", content: "请先处理当前对话，完成后会打开画布创作草稿" });
+                return;
+            }
+            const conversationId = newConversation();
+            if (!conversationId) return;
+            // 不继承旧对话的生成授权。首页选择的自动模式仅在确认后生效。
+            setPermissionMode("request_approval");
+            setPrompt(entry.prompt);
+            setStudioDraft({ canvasId, conversationId, mode: entry.generationMode, mediaModels: entry.mediaModels, attachments: entry.files.length + entry.assets.length, importing: !!entry.assets.length });
+        } else if (entry.prompt) useGlobalAgentStore.getState().requestPrefill({ text: entry.prompt, target: currentAgentTarget() });
+        takeStudioEntry(canvasId, true);
         if (entry.files.length) addComposerFiles(entry.files);
-        if (entry.assets.length) void pickAssets(entry.assets);
-    }, [canvasId, open, insertAgentFiles, insertAgentAssets, historyHydrated, pendingHydrated, cloudOpeningId]);
+        if (entry.assets.length) void pickAssets(entry.assets).finally(() => setStudioDraft((current) => (current?.canvasId === canvasId ? { ...current, importing: false } : current)));
+    }, [canvasId, open, insertAgentFiles, insertAgentAssets, historyHydrated, pendingHydrated, cloudOpeningId, canStartStudioChat]);
+    useEffect(() => {
+        if (studioDraft && (!open || studioDraft.canvasId !== canvasId || studioDraft.conversationId !== activeConversationId || !accountIsCurrent())) setStudioDraft(null);
+    }, [studioDraft, canvasId, activeConversationId, open, accountScope]);
+
+    const studioBlockReason = () => {
+        if (!studioDraft || studioDraft.importing) return "正在添加参考素材…";
+        if (studioDraft.attachments > composerAttachments.length || composerAttachments.length > AGENT_ATTACHMENT_MAX) return "请关闭此窗口，核对已添加的附件数量。";
+        if (attachmentBlockReason) return attachmentBlockReason;
+        if (modelRestoreError || cloudHistoryError) return "请关闭此窗口，检查模型设置或重新读取对话记录。";
+        if (!online) return "网络已断开，请在恢复连接后发送。";
+        if (composerSubmitDisabled || composerSubmitMode !== "send" || busy || !prompt.trim()) return "正在准备画布和对话…";
+        return null;
+    };
     const addDraggedAsset = async (assetId: string) => {
         if (!insertAgentImageAsset) {
             void appMessage.warning(notOnCanvasReason);
@@ -2780,6 +2815,20 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
 
     return (
         <>
+            {studioDraft && open && studioDraft.canvasId === canvasId && studioDraft.conversationId === activeConversationId && (
+                <StudioAgentConfirmation
+                    mode={studioDraft.mode}
+                    mediaModels={studioDraft.mediaModels}
+                    blocked={studioBlockReason()}
+                    onCancel={() => setStudioDraft(null)}
+                    onConfirm={(studio) => {
+                        if (studioBlockReason() || submissionRequestRef.current || currentAgentTarget().canvasId !== canvasId) return;
+                        setStudioDraft(null);
+                        setPermissionMode(studio.mode);
+                        void submit(undefined, { studio, target: { canvasId }, composerExtras: currentComposerExtras() });
+                    }}
+                />
+            )}
             {launcherHost ? (
                 createPortal(
                     <Button

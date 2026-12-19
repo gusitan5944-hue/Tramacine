@@ -361,6 +361,12 @@ export function createSkill(input: SkillMutationInput) {
     return withSkillAdministrationAccess(() => http.post<{ skill: Skill }>("/skills", input).finally(invalidateAddedSkillsCache));
 }
 
+export function importPrivateSkill(file: File) {
+    const form = new FormData();
+    form.append("file", file);
+    return withSkillLibraryAccess(() => http.post<{ skill: Skill }>("/skills/import-private", form).finally(invalidateAddedSkillsCache));
+}
+
 export function installSkillUpload(input: InstallSkillUploadInput) {
     const form = new FormData();
     form.append("file", input.file);

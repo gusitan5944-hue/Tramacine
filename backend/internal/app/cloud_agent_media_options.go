@@ -12,6 +12,12 @@ import (
 
 const cloudAgentSingleImageOnly = "所选模型不支持单张图片生成，请选择支持单张生成的模型"
 
+type cloudAgentMediaPreference struct {
+	Selection  contract.ModelSelection `json:"selection"`
+	Size       string                  `json:"size,omitempty"`
+	Resolution string                  `json:"resolution,omitempty"`
+}
+
 // Resolve configuration separately from content, graph planning and billed
 // execution. User changes, persisted settings and optional LLM hints have
 // different authority; only the last category may be normalized away.
@@ -25,6 +31,22 @@ func (s *Service) resolveCloudAgentMediaConfiguration(a *cloudAgentMediaArgs, st
 	selection, options, err := cloudAgentMediaDraftConfiguration(*a, doc)
 	if err != nil {
 		return err
+	}
+	// 首页显式选模是新节点的初始配置。已有节点和审批中的用户修改仍优先。
+	if state != nil && selection == nil && !a.ConfigurationChange.includes("model") {
+		if pref, ok := state.Request.MediaModels[a.Mode]; ok {
+			selection = &pref.Selection
+			if pref.Size != "" && options.Size == nil {
+				options.Size = &pref.Size
+			}
+			if pref.Resolution != "" {
+				if a.Mode == "image" && options.ImageResolution == nil {
+					options.ImageResolution = &pref.Resolution
+				} else if a.Mode == "video" && options.Resolution == nil && options.Quality == nil {
+					options.Resolution = &pref.Resolution
+				}
+			}
+		}
 	}
 	if selection != nil && !a.ConfigurationChange.includes("model") {
 		a.LogicalModelID, a.ChannelID, a.ChannelModelKey = selection.LogicalModelID, selection.ChannelID, selection.ModelKey

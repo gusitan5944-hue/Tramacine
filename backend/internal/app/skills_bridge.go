@@ -152,6 +152,10 @@ func (s *Service) EnsureSkillPackages() error {
 	return s.skillDomain().EnsureSkillPackages()
 }
 
+func (s *Service) ImportPrivateSkill(userID string, header *multipart.FileHeader) (*SkillItem, error) {
+	return s.skillDomain().ImportPrivateSkill(userID, header)
+}
+
 func (s *Service) InstallSkillUpload(userID string, sourceType string, header *multipart.FileHeader, req SkillInstallRequest) (*SkillItem, error) {
 	return s.skillDomain().InstallSkillUpload(userID, sourceType, header, req)
 }

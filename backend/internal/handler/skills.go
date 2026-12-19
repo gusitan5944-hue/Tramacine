@@ -18,6 +18,27 @@ func RegisterSkillRoutes(r *gin.RouterGroup, svc *service.Service) {
 	admin := r.Group("", requireSkillAdministration(svc))
 	r = r.Group("", requireSkillAccess(svc))
 	registerSkillCurationRoutes(r, admin, svc)
+	r.POST("/skills/import-private", func(c *gin.Context) {
+		user, err := currentUser(c, svc)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, service.SkillPackageUploadMaxBytes)
+		file, err := c.FormFile("file")
+		if err != nil {
+			failService(c, service.BadAuthRequest("请选择 Markdown 或 ZIP 技能文件"))
+			return
+		}
+		// 私人导入不接受调用方指定所有者、发布状态或外部来源。
+		skill, err := svc.ImportPrivateSkill(user.ID, file)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, gin.H{"skill": skill})
+	})
+
 	admin.POST("/skills/install", func(c *gin.Context) {
 		user, err := currentUser(c, svc)
 		if err != nil {

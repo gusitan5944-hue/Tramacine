@@ -174,6 +174,17 @@ func (s *Service) InstallSkillUpload(userID string, sourceType string, header *m
 	if err := s.RequireAdministrator(userID); err != nil {
 		return nil, err
 	}
+	return s.installSkillFile(userID, sourceType, header, req, false)
+}
+
+func (s *Service) ImportPrivateSkill(userID string, header *multipart.FileHeader) (*SkillItem, error) {
+	if err := s.RequireSkillAccess(userID); err != nil {
+		return nil, err
+	}
+	return s.installSkillFile(userID, "", header, SkillInstallRequest{IsPrivate: true}, true)
+}
+
+func (s *Service) installSkillFile(userID string, sourceType string, header *multipart.FileHeader, req SkillInstallRequest, personal bool) (*SkillItem, error) {
 	sourceType = strings.ToLower(strings.TrimSpace(sourceType))
 	if sourceType == "" && header != nil {
 		switch strings.ToLower(path.Ext(header.Filename)) {
@@ -209,6 +220,9 @@ func (s *Service) InstallSkillUpload(userID string, sourceType string, header *m
 	}
 	if err != nil {
 		return nil, err
+	}
+	if personal {
+		return s.persistNewSkill(userID, archive, SkillInstallRequest{IsPrivate: true}, sourceType, "", "", "", "", false, model.UserSkillAgentModeManual)
 	}
 	return s.createSkillFromArchive(userID, archive, req, sourceType, "", "", "", "", false)
 }
@@ -336,6 +350,10 @@ func (s *Service) createSkillFromArchive(userID string, archive skillPackageArch
 	if err := s.RequireAdministrator(userID); err != nil {
 		return nil, err
 	}
+	return s.persistNewSkill(userID, archive, req, sourceType, sourceURL, sourceRef, sourceSubdir, sourceCommit, autoUpdate, "")
+}
+
+func (s *Service) persistNewSkill(userID string, archive skillPackageArchive, req SkillInstallRequest, sourceType, sourceURL, sourceRef, sourceSubdir, sourceCommit string, autoUpdate bool, agentMode string) (*SkillItem, error) {
 	name := strings.TrimSpace(req.Name)
 	if name == "" {
 		name = archive.Metadata.Name
@@ -376,7 +394,7 @@ func (s *Service) createSkillFromArchive(userID string, archive skillPackageArch
 		SyncStatus: "synced", AutoUpdate: autoUpdate, LastCheckedAt: &now, LastSyncedAt: &now,
 		Status: skillStatusEnabled, Source: skillSourceUser, Tag: tag, IsPrivate: req.IsPrivate, MarkdownURL: sourceURL, ShowcaseMediaJSON: "[]",
 	}
-	state := &model.UserSkillState{ID: kernel.NewID(), UserID: userID, SkillID: skillID, Added: true, InstalledVersionID: versionID, AutoUpdate: autoUpdate}
+	state := &model.UserSkillState{ID: kernel.NewID(), UserID: userID, SkillID: skillID, Added: true, InstalledVersionID: versionID, AutoUpdate: autoUpdate, AgentMode: agentMode}
 	if err := s.repo.CreateSkillWithPackage(skill, version, files, state); err != nil {
 		_ = os.Remove(filepath.Join(s.dataDir, "skill-packages", filepath.FromSlash(packageKey)))
 		return nil, err

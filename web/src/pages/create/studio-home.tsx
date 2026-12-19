@@ -1,32 +1,10 @@
 import { useState, useRef, useEffect, lazy, Suspense, type ReactNode } from "react";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { StudioToolRail } from "./studio-tool-rail";
+import { StudioCanvasCover } from "./studio-canvas-cover";
 import { App, Dropdown, Input } from "antd";
 import { Link, useLocation, useNavigate, useNavigationType } from "react-router";
-import {
-    ArrowUpRight,
-    AudioLines,
-    Box,
-    ChevronDown,
-    ChevronUp,
-    ChevronLeft,
-    ChevronRight,
-    Clapperboard,
-    Ellipsis,
-    Film,
-    FolderOpen,
-    ImagePlus,
-    Layers,
-    LayoutGrid,
-    Orbit,
-    PenLine,
-    Plus,
-    ScanFace,
-    ScrollText,
-    SquarePlay,
-    Video,
-    Workflow,
-} from "lucide-react";
+import { ArrowUpRight, AudioLines, Box, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Clapperboard, Ellipsis, Film, FolderOpen, ImagePlus, Layers, LayoutGrid, Orbit, PenLine, Plus, ScanFace, ScrollText, SquarePlay, Video } from "lucide-react";
 import { ProjectPreview, projectPreviewMedia } from "@/components/canvas/canvas-project-card";
 import { RelativeTime } from "@/components/ui/product/relative-time";
 import { AppModal } from "@/components/ui/product/app-modal";
@@ -101,20 +79,11 @@ function RecentStrip({ recent }: { recent: Recent }) {
                         {recentProjects.map((p) => {
                             const covers = p.previewNodes.filter((n) => n.type === "image" && projectPreviewMedia([n]));
                             const coverId = cover[p.id] ?? localStorage.getItem(coverKey(p.id));
-                            const chosen = covers.find((n) => n.id === coverId);
                             const title = p.title || "未命名";
-                            const example = !covers.length && studioWorks.find((i) => title === i.title + " · 副本" && p.previewNodes.some((n) => n.title === i.title));
-                            const media = projectPreviewMedia(p.previewNodes, true);
                             return (
                                 <article key={p.id}>
                                     <Link to={"/canvas/" + p.id} onPointerEnter={preload} title={title}>
-                                        {media ? (
-                                            <ProjectPreview project={{ id: p.id, nodes: chosen ? [chosen] : p.previewNodes }} preferLatestImage mosaic={media.node.type === "video"} quiet />
-                                        ) : example ? (
-                                            <img src={example.image} alt="" />
-                                        ) : (
-                                            <Workflow className="studio-blank" />
-                                        )}
+                                        <StudioCanvasCover project={p} coverId={coverId} signedIn={Boolean(recent.userId)} />
                                         <span className="studio-project-name">
                                             <strong>{title}</strong>
                                             <small>

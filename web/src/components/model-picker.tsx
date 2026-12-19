@@ -8,7 +8,7 @@ import { canvasThemes, type CanvasTheme } from "@/lib/canvas-theme";
 import { modelCapabilityConfigFor, videoDraftCapabilityFor, videoDurationOptions } from "@/lib/model-capabilities";
 import { formatPriceRange, modelQuoteDescription, modelQuoteRequest, normalizeTierResolution, priceTierSummaryLabel, priceTiersForCurrentSelection, tokenPriceRuleDescription } from "@/lib/model-pricing";
 import { compatibleModelInGroup, configuredModelDisplayName, modelCompatibilityError, resolveCompatibleModel, type ModelRequirements } from "@/lib/model-selection";
-import { groupModelsForPicker, isDirectSystemModel, modelChannelLabel, type ModelPickerGroup } from "@/lib/model-picker-groups";
+import { flatModelLabel, groupModelsForPicker, isDirectSystemModel, modelChannelLabel, type ModelPickerGroup } from "@/lib/model-picker-groups";
 import { cn } from "@/lib/utils";
 import { modelDisplayName, modelIcon, modelOptionName, resolveModelChannel, selectableModelsByCapability, type AiConfig, type ModelCapability } from "@/stores/use-config-store";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
@@ -27,6 +27,7 @@ type ModelPickerProps = {
     className?: string;
     popoverClassName?: string;
     fullWidth?: boolean;
+    flatList?: boolean;
     placeholder?: string;
     onMissingConfig?: () => void;
     showSelectedPrice?: boolean;
@@ -58,6 +59,7 @@ export function ModelPicker({
     className,
     popoverClassName,
     fullWidth = false,
+    flatList = false,
     placeholder = "选择模型",
     onMissingConfig,
     showSelectedPrice = true,
@@ -173,7 +175,7 @@ export function ModelPicker({
     const setPickerOpen = (nextOpen: boolean) => {
         if (nextOpen && !options.length && !catalogPending) onMissingConfig?.();
         if (nextOpen) window.dispatchEvent(new CustomEvent("model-picker-open", { detail: pickerId }));
-        if (nextOpen) {
+        if (nextOpen && !flatList) {
             const optionGroups = getOptionGroups();
             setActiveGroupKey(optionGroups.find((group) => group.models.some((item) => item.models.includes(current)))?.key ?? null);
         }
@@ -220,7 +222,7 @@ export function ModelPicker({
         <div
             ref={menuRef}
             data-canvas-no-zoom
-            className={cn("canvas-model-picker-menu creation-model-picker-menu max-w-[calc(100vw-24px)]", activeGroupKey === null ? "is-brand-list" : "is-model-list")}
+            className={cn("canvas-model-picker-menu creation-model-picker-menu max-w-[calc(100vw-24px)]", flatList ? "is-flat-list" : activeGroupKey === null ? "is-brand-list" : "is-model-list")}
             style={{ "--canvas-model-picker-available-height": `${availableHeight}px` } as CSSProperties}
             role="listbox"
             aria-label={placeholder}
@@ -228,6 +230,7 @@ export function ModelPicker({
             onMouseDown={(event) => event.stopPropagation()}
             onPointerDown={(event) => event.stopPropagation()}
         >
+            {flatList && <div className="canvas-model-picker-subheading">{placeholder}</div>}
             {options.length > 0 && catalogPending ? (
                 <div className="canvas-model-picker-status" role="status">
                     <span>{catalogMessage}</span>
@@ -239,7 +242,7 @@ export function ModelPicker({
                 </div>
             ) : null}
             {optionGroups.length ? (
-                activeGroupKey === null ? (
+                !flatList && activeGroupKey === null ? (
                     <div className="canvas-model-picker-brands" aria-label="选择产品模型">
                         {optionGroups.map((group) => {
                             const groupCurrent = group.models.find((item) => item.models.includes(current));
@@ -279,42 +282,52 @@ export function ModelPicker({
                         })}
                     </div>
                 ) : (
-                    <div className="canvas-model-picker-two-pane">
-                        <div className="canvas-model-picker-brand-rail" aria-label="产品模型">
-                            {optionGroups.map((group) => {
-                                return (
-                                    <button key={group.key} type="button" className={cn("canvas-model-picker-brand", activeGroupKey === group.key && "is-active")} aria-pressed={activeGroupKey === group.key} onClick={() => setActiveGroupKey(group.key)}>
-                                        <span className="canvas-model-picker-brand-icon">
-                                            <ModelLogo icon={group.icon} size={22} />
-                                        </span>
-                                        <span className="canvas-model-picker-brand-copy">
-                                            <span className="flex items-center gap-2 min-w-0">
-                                                <strong className="truncate">{group.label}</strong>
-                                                {group.scope === "我的模型" ? (
-                                                    <span className="shrink-0 rounded px-2 py-0.5 text-[var(--fs-label)] font-medium leading-none bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/25">个人渠道</span>
-                                                ) : null}
+                    <div className={flatList ? "canvas-model-picker-flat-options" : "canvas-model-picker-two-pane"}>
+                        {!flatList && (
+                            <div className="canvas-model-picker-brand-rail" aria-label="产品模型">
+                                {optionGroups.map((group) => {
+                                    return (
+                                        <button
+                                            key={group.key}
+                                            type="button"
+                                            className={cn("canvas-model-picker-brand", activeGroupKey === group.key && "is-active")}
+                                            aria-pressed={activeGroupKey === group.key}
+                                            onClick={() => setActiveGroupKey(group.key)}
+                                        >
+                                            <span className="canvas-model-picker-brand-icon">
+                                                <ModelLogo icon={group.icon} size={22} />
                                             </span>
-                                            <small className="canvas-model-picker-brand-meta">
-                                                <span className="canvas-model-picker-brand-subtext">
-                                                    {group.models.length} 个{group.kind === "product" ? "渠道" : "模型"}
-                                                    {group.scope ? ` · ${group.scope}` : ""}
+                                            <span className="canvas-model-picker-brand-copy">
+                                                <span className="flex items-center gap-2 min-w-0">
+                                                    <strong className="truncate">{group.label}</strong>
+                                                    {group.scope === "我的模型" ? (
+                                                        <span className="shrink-0 rounded px-2 py-0.5 text-[var(--fs-label)] font-medium leading-none bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/25">个人渠道</span>
+                                                    ) : null}
                                                 </span>
-                                                <ModelRecentHealthTrack availability={groupAvailability(config, group)} />
-                                            </small>
-                                        </span>
-                                        <ChevronDown className="canvas-model-picker-brand-arrow" aria-hidden="true" />
-                                    </button>
-                                );
-                            })}
-                        </div>
+                                                <small className="canvas-model-picker-brand-meta">
+                                                    <span className="canvas-model-picker-brand-subtext">
+                                                        {group.models.length} 个{group.kind === "product" ? "渠道" : "模型"}
+                                                        {group.scope ? ` · ${group.scope}` : ""}
+                                                    </span>
+                                                    <ModelRecentHealthTrack availability={groupAvailability(config, group)} />
+                                                </small>
+                                            </span>
+                                            <ChevronDown className="canvas-model-picker-brand-arrow" aria-hidden="true" />
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        )}
                         {optionGroups
-                            .filter((group) => group.key === activeGroupKey)
+                            .filter((group) => flatList || group.key === activeGroupKey)
                             .map((group) => (
-                                <section key={group.key} className="canvas-model-picker-group canvas-model-picker-model-pane min-w-0">
-                                    <button type="button" className="canvas-model-picker-return" onClick={showModelGroups}>
-                                        <ChevronLeft aria-hidden="true" />
-                                        返回模型列表
-                                    </button>
+                                <section key={group.key} className={cn("canvas-model-picker-group min-w-0", !flatList && "canvas-model-picker-model-pane")}>
+                                    {!flatList && (
+                                        <button type="button" className="canvas-model-picker-return" onClick={showModelGroups}>
+                                            <ChevronLeft aria-hidden="true" />
+                                            返回模型列表
+                                        </button>
+                                    )}
                                     <div className="grid min-w-0 gap-1">
                                         {group.models.map((modelGroup) => {
                                             const selected = modelGroup.models.includes(current);
@@ -326,7 +339,7 @@ export function ModelPicker({
                                                 : usable.length
                                                   ? modelCompatibilityError(config, usable[0], selectionRequirements) || "当前输入不符合该模型能力"
                                                   : modelDisabledReason?.(modelGroup.models[0]) || "该模型不可用";
-                                            const baseOptionLabel = group.kind === "product" ? modelGroup.label : undefined;
+                                            const baseOptionLabel = flatList ? flatModelLabel(config, displayModel) : group.kind === "product" ? modelGroup.label : undefined;
                                             const regularSelected = selected && !selectedVideoDraft;
                                             const regularOption = (
                                                 <button
@@ -462,7 +475,7 @@ export function ModelPicker({
                     aria-haspopup="listbox"
                     aria-expanded={open}
                     aria-label={placeholder}
-                    title={current ? pickerModelOptionLabel(config, current, showConfiguredModelName) : placeholder}
+                    title={current ? (flatList ? flatModelLabel(config, current) : pickerModelOptionLabel(config, current, showConfiguredModelName)) : placeholder}
                     onKeyDown={handleTriggerKeyDown}
                 >
                     <span className="canvas-model-picker-label flex min-w-0 items-center gap-2">
@@ -471,7 +484,9 @@ export function ModelPicker({
                         </span>
                         <span className="canvas-model-picker-trigger-text min-w-0 flex-1 truncate">
                             {current ? (
-                                adaptiveTrigger && currentLabelParts ? (
+                                flatList ? (
+                                    flatModelLabel(config, current)
+                                ) : adaptiveTrigger && currentLabelParts ? (
                                     <>
                                         <span className="canvas-model-picker-trigger-primary">{selectedVideoDraft ? videoDraftOptionLabel(currentLabelParts.primary) : currentLabelParts.primary}</span>
                                         {currentLabelParts.secondary ? <span className="canvas-model-picker-trigger-secondary">{` · ${currentLabelParts.secondary}`}</span> : null}

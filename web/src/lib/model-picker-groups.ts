@@ -1,6 +1,6 @@
 import { groupModelsByDisplayName, isDirectSystemModel, type DisplayModelGroup } from "@/lib/model-selection";
 import { compareDisplayMembers, displayGroupComparator } from "./model-display-order";
-import { modelIcon, modelOptionName, PUBLIC_MODEL_CATALOG_ID, resolveModelChannel, type AiConfig } from "@/stores/use-config-store";
+import { modelDisplayName, modelIcon, modelOptionName, PUBLIC_MODEL_CATALOG_ID, resolveModelChannel, type AiConfig } from "@/stores/use-config-store";
 
 export type ModelPickerGroup = {
     key: string;
@@ -18,6 +18,17 @@ export function modelChannelLabel(config: AiConfig, value: string) {
     const cost = channel.modelCosts?.find((item) => item.model === modelOptionName(value));
     if (channel.scope === "system") return cost?.channelLabel?.trim() || modelOptionName(value);
     return cost?.channelLabel?.trim() || channel.name || "未命名渠道";
+}
+
+// 单列菜单没有左侧分组，名称需要能区分同一产品的不同渠道。
+export function flatModelLabel(config: AiConfig, value: string) {
+    const name = modelDisplayName(config, value);
+    const channel = modelChannelLabel(config, value);
+    if (isDirectSystemModel(config, value)) {
+        if (name === "未分类" || name === "系统模型" || name === channel) return channel;
+        return name + " · " + channel;
+    }
+    return resolveModelChannel(config, value).scope !== "system" && name !== channel ? name + " · " + channel : name;
 }
 
 function modelSortOrder(config: AiConfig, value: string | undefined) {

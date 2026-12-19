@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { groupModelsForPicker, modelChannelLabel } from "../src/lib/model-picker-groups";
+import { flatModelLabel, groupModelsForPicker, modelChannelLabel } from "../src/lib/model-picker-groups";
 import { groupModelsByDisplayName, modelCompatibilityError, modelGroupReferenceLimits, resolveCompatibleModel } from "../src/lib/model-selection";
 import { modelQuoteRequest, priceTiersForCurrentSelection, priceTierSummaryLabel } from "../src/lib/model-pricing";
 import { systemChannelModelChannels } from "../src/lib/user-session";
@@ -35,6 +35,14 @@ function fixture() {
     ];
     return normalizeConfigSnapshot({ config: { ...defaultConfig, channels: systemChannelModelChannels(channels), model: "b::seedance-2.0", videoModel: "b::seedance-2.0" } }).config;
 }
+
+test("flat lists distinguish channels without displaying the unclassified group as a model", () => {
+    const config = fixture();
+    expect(flatModelLabel(config, "b::seedance-2.0")).toBe("Seedance 2.0 · 优惠渠道-993");
+    expect(flatModelLabel(config, "c::seedance-2.0")).toBe("Seedance 2.0 · 特惠渠道-730");
+    const channels = systemChannelModelChannels([{ id: "platform", name: "平台", displayName: "平台", models: [model("真实型号", 100000, "video", "未分类")] }]);
+    expect(flatModelLabel({ ...defaultConfig, channels }, "platform::video")).toBe("真实型号");
+});
 
 test("same model display name groups all channels and preserves their prices", () => {
     const config = fixture();

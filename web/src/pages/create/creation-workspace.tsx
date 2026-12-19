@@ -11,7 +11,30 @@ import { Tooltip } from "@/components/ui/base/tooltip";
 import { Reorder, LayoutGroup, motion, useReducedMotion } from "motion/react";
 import { type ThinkingLevel, type ThinkingRequest } from "@/lib/text-thinking";
 import { ThinkingLevelSlider } from "@/components/thinking-level-slider";
-import { ArrowUp, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Clock3, Film, History, Image as ImageIcon, LoaderCircle, Maximize2, MessageSquareText, Minimize2, Plus, SlidersHorizontal, Trash2, Waves, X, Orbit, PenLine } from "lucide-react";
+import {
+    ArrowUp,
+    ChevronDown,
+    ChevronLeft,
+    ChevronRight,
+    Clapperboard,
+    Clock3,
+    Film,
+    History,
+    Image as ImageIcon,
+    LoaderCircle,
+    Maximize2,
+    MessageSquareText,
+    Minimize2,
+    Plus,
+    RectangleHorizontal,
+    SlidersHorizontal,
+    Type,
+    Trash2,
+    Waves,
+    X,
+    Orbit,
+    PenLine,
+} from "lucide-react";
 
 import { WorkingGlow } from "@/components/ai/working-indicator";
 import { formatVideoResolutionLabel as videoResolutionLabel } from "@/lib/video-generation-options";
@@ -28,11 +51,11 @@ import { videoDurationOptions, type ImageCapabilityConfig, type VideoCapabilityC
 import { preserveVideoSettings as normalizeVideoValue } from "@/lib/media-settings";
 import { mediaSettingIssues } from "@/lib/media-settings";
 import { MediaSettingsNotice } from "@/components/media-settings-notice";
-import { mergedImageCapabilityConfig, type ModelRequirements } from "@/lib/model-selection";
+import { inferVideoOperation, mergedImageCapabilityConfig, videoOperationLabel, type ModelRequirements } from "@/lib/model-selection";
 import { imageQualityLabel } from "@/lib/image-quality";
 import { modelQuoteDescription, modelQuoteRequest } from "@/lib/model-pricing";
 import { quoteModel, type LogicalModelQuote } from "@/services/api/logical-models";
-import { modelDisplayName, modelOptionName, resolveModelChannel, type AiConfig } from "@/stores/use-config-store";
+import { modelOptionName, resolveModelChannel, type AiConfig } from "@/stores/use-config-store";
 import { useUserStore } from "@/stores/use-user-store";
 import { useGenerationBatchLimit, batchQuoteTotal } from "@/lib/generation-batch-limit";
 import type { PromptOptimizerProvider } from "@/lib/plugins/plugin-types";
@@ -223,7 +246,6 @@ function clampCreationPromptHeight(height: number) {
 
 export function CreationComposer(props: ComposerProps) {
     const { t } = useTranslation();
-    const [settingsOpen, setSettingsOpen] = useState(false);
     const [referenceDragOver, setReferenceDragOver] = useState(false);
     const [previewUrl, setPreviewUrl] = useState("");
     const [previewStorageKey, setPreviewStorageKey] = useState<string | undefined>(undefined);
@@ -321,7 +343,10 @@ export function CreationComposer(props: ComposerProps) {
         [props.attachments],
     );
     const visibleAttachments = useMemo(() => (referenceFilter === "all" ? props.attachments : props.attachments.filter((attachment) => creationAttachmentKind(attachment) === referenceFilter)), [props.attachments, referenceFilter]);
-    const imageSettingsSupported = props.imageProfile.size.parameter !== "none" || props.imageProfile.quality.supported || imageBatchLimit > 1;
+    const studio = Boolean(props.studioMode);
+    const mediaStudio = studio && props.mode !== "text";
+    const videoOperation = studio && props.mode === "video" && props.modelRequirements.input ? inferVideoOperation(props.modelRequirements.input) : null;
+    const imageSettingsSupported = props.imageProfile.size.parameter !== "none" || props.imageProfile.quality.supported || imageBatchLimit > 1 || (studio && (props.imageProfile.resolution.supported || !!props.imageProfile.parameters));
     const updateTrackScrollState = useCallback(() => {
         const track = attachmentTrackRef.current;
         if (!track) return;
@@ -427,7 +452,22 @@ export function CreationComposer(props: ComposerProps) {
                 </button>
             </Tooltip>
         ) : null;
-    const options = (
+    const addReference =
+        (referencesSupported || (embedded && !workspaceTeamId)) && !props.attachments.length ? (
+            <Tooltip title={props.studioUpload ? "添加参考图" : addReferenceLabel}>
+                <button
+                    type="button"
+                    className={mediaStudio ? "studio-upload" : "creation-chat-control"}
+                    onClick={props.studioUpload || props.onOpenLibrary}
+                    disabled={interactionBusy || (!props.studioUpload && !canAddMoreReferences)}
+                    aria-label={props.studioUpload ? "添加参考图" : addReferenceLabel}
+                >
+                    <Plus aria-hidden="true" />
+                    {mediaStudio ? <span>上传</span> : !studio && <span>参考内容</span>}
+                </button>
+            </Tooltip>
+        ) : null;
+    const editingTools = (
         <>
             <VoiceRecordingButton className="creation-voice-trigger" disabled={interactionBusy} onTranscribed={(text) => props.setPrompt(props.prompt.trim() ? `${props.prompt} ${text}` : text)} />
             {canOptimizePrompt ? (
@@ -438,6 +478,11 @@ export function CreationComposer(props: ComposerProps) {
                     </button>
                 </Tooltip>
             ) : null}
+        </>
+    );
+    const options = (
+        <>
+            {!studio && editingTools}
             <ModelPicker
                 config={props.config}
                 value={props.model}
@@ -445,13 +490,22 @@ export function CreationComposer(props: ComposerProps) {
                 capability={props.mode}
                 requirements={props.modelRequirements}
                 className="creation-model-picker"
-                placeholder={`选择${modeLabels[props.mode]}模型`}
+                flatList={studio}
+                placeholder={studio ? { video: "选择视频模型", image: "选择图片模型", text: "选择文本模型" }[props.mode] : `选择${modeLabels[props.mode]}模型`}
                 showSelectedPrice={false}
                 showOptionPrices
                 variant="creation"
             />
-            {props.mode === "video" || (props.mode === "image" && imageSettingsSupported) ? <GenerationSettingsMenu {...props} /> : null}
-            {props.mode === "video" ? <DurationMenu profile={props.videoProfile} seconds={props.seconds} onChange={props.setSeconds} /> : null}
+            {videoOperation && (
+                <Tooltip title="根据已添加的参考素材自动匹配">
+                    <span className="studio-operation">
+                        {videoOperation === "text_to_video" ? <Type size={15} /> : <Film size={15} />}
+                        {videoOperationLabel(videoOperation)}
+                    </span>
+                </Tooltip>
+            )}
+            {props.mode === "video" || (props.mode === "image" && imageSettingsSupported) ? <GenerationSettingsMenu key={props.mode} {...props} imageBatchLimit={imageBatchLimit} imageTaskCount={imageTaskCount} /> : null}
+            {props.mode === "video" && !studio ? <DurationMenu profile={props.videoProfile} seconds={props.seconds} onChange={props.setSeconds} /> : null}
             {props.mode === "text" ? (
                 <>
                     <Tooltip title={interactionBusy ? "生成中，此开关将在下次发送时生效" : props.textStreaming ? "流式输出已开启" : "流式输出已关闭"}>
@@ -503,7 +557,14 @@ export function CreationComposer(props: ComposerProps) {
             ) : null}
             <div className="creation-chat-writing-surface">
                 <div className="creation-chat-editor">
-                    {props.studioReferences}
+                    {mediaStudio ? (
+                        <div className="studio-media-inputs">
+                            {addReference}
+                            {props.studioReferences}
+                        </div>
+                    ) : (
+                        props.studioReferences
+                    )}
                     <div className="creation-chat-editor-input" style={props.variant === "empty" ? { height: promptHeight } : undefined}>
                         <CanvasResourceMentionTextarea
                             ref={props.composerFocusRef}
@@ -643,39 +704,18 @@ export function CreationComposer(props: ComposerProps) {
                     ) : null}
                 </div>
             </div>
-            {props.studioMode && settingsOpen && (
-                <div className="studio-settings" role="group" aria-label="生成设置">
-                    {options}
-                    {props.studioHistory}
-                    {clearButton}
-                </div>
-            )}
             <footer className="creation-chat-dock">
                 <div className="creation-chat-controls">
                     {props.variant === "thread" && !workspaceTeamId ? <ModePicker mode={props.mode} onModeChange={props.onModeChange} /> : null}
-                    {(referencesSupported || (props.variant === "empty" && !workspaceTeamId)) && !props.attachments.length ? (
-                        <Tooltip title={props.studioUpload ? "添加参考图" : addReferenceLabel}>
-                            <button
-                                type="button"
-                                className="creation-chat-control"
-                                onClick={props.studioUpload || props.onOpenLibrary}
-                                disabled={interactionBusy || (!props.studioUpload && !canAddMoreReferences)}
-                                aria-label={props.studioUpload ? "添加参考图" : addReferenceLabel}
-                            >
-                                <Plus aria-hidden="true" />
-                                {!props.studioMode && <span>参考内容</span>}
-                            </button>
-                        </Tooltip>
-                    ) : null}
+                    {!mediaStudio && addReference}
                     {props.studioMode}
-                    {props.studioMode ? (
-                        <button type="button" className="studio-mode-trigger studio-settings-toggle" aria-expanded={settingsOpen} aria-label="自定义生成设置" onClick={() => setSettingsOpen((v) => !v)}>
-                            <SlidersHorizontal size={15} />
-                            <span>{props.model ? modelDisplayName(props.config, props.model) : "自定义"}</span>
-                            <ChevronDown size={12} />
-                        </button>
-                    ) : (
-                        options
+                    {options}
+                    {studio && (
+                        <div className="studio-edit-tools">
+                            {editingTools}
+                            {props.studioHistory}
+                            {clearButton}
+                        </div>
                     )}
                     {!embedded && clearButton}
                 </div>
@@ -695,16 +735,18 @@ export function CreationComposer(props: ComposerProps) {
                     title={!canSubmit && !interactionBusy ? "输入创作想法后即可生成" : actionLabel}
                 >
                     {showWorkingGlow ? <WorkingGlow active color="var(--creation-text)" radius="var(--button-radius)" /> : null}
-                    {showCost ? (
+                    {showCost && !(studio && showWorkingSpinner) ? (
                         <span className="creation-submit-cost" title={routeQuote ? modelQuoteDescription(routeQuote) : undefined}>
                             <CreditSymbol />
                             <span>{routeQuote?.estimated ? `预估:${formattedCredits}` : formattedCredits}</span>
                         </span>
                     ) : null}
-                    <span className="creation-submit-action" aria-hidden>
-                        {showWorkingSpinner ? <LoaderCircle className="size-4 animate-spin" /> : <ArrowUp className="size-4" />}
-                        <span>{showWorkingSpinner ? "生成中" : "开始创作"}</span>
-                    </span>
+                    {(!studio || !showCost || showWorkingSpinner) && (
+                        <span className="creation-submit-action" aria-hidden>
+                            {showWorkingSpinner ? <LoaderCircle className="size-4 animate-spin" /> : <ArrowUp className="size-4" />}
+                            {!studio && <span>{showWorkingSpinner ? "生成中" : "开始创作"}</span>}
+                        </span>
+                    )}
                 </Button>
             </footer>
             {props.mode === "image" || props.mode === "video" ? (
@@ -852,10 +894,12 @@ function ModePicker({ mode, onModeChange }: { mode: CreationMode; onModeChange: 
     return <CreationModeTabs mode={mode} onModeChange={onModeChange} />;
 }
 
-function GenerationSettingsMenu(props: ComposerProps) {
+function GenerationSettingsMenu(props: ComposerProps & { imageBatchLimit: number; imageTaskCount: number }) {
     const [open, setOpen] = useState(false);
-    // 张数上限与发送时的实际单数保持一致。
-    const imageBatchLimit = Math.min(15, useGenerationBatchLimit());
+    const studio = Boolean(props.studioMode);
+    const showDuration = studio && props.mode === "video" && props.videoProfile.durationSupported !== false;
+    const duration = showDuration ? normalizeVideoValue(props.videoProfile, { seconds: props.seconds }).seconds : "";
+    const { imageBatchLimit, imageTaskCount } = props;
     const activeQualityOptions = props.imageProfile.quality.values.map((value) => qualityOptions.find((item) => item.value === value) || { value, label: imageQualityLabel(value), description: "模型支持的质量/分辨率" });
     const qualityLabel = activeQualityOptions.find((item) => item.value === props.quality)?.label || qualityOptions.find((item) => item.value === props.quality)?.label || props.quality || "自动";
     // 尺寸/比例/分辨率选项取同显示名分组内全部模型的并集，路由模型只决定发送参数。
@@ -875,11 +919,16 @@ function GenerationSettingsMenu(props: ComposerProps) {
     const videoResolutionSupported = props.mode === "video" && resolutions.length > 0;
     const imageSummary = [
         ...(mergedProfile.size.parameter !== "none" ? [referenceImageSizeSelected ? referenceImageSizeLabel : usesImageResolutionPicker ? formatImageResolutionSize(props.ratio, imageResolutionOptions) : props.ratio] : []),
+        ...(studio && props.imageProfile.resolution.supported && props.imageResolution ? [props.imageResolution === "auto" ? "自动" : props.imageResolution.toUpperCase()] : []),
         ...(props.imageProfile.quality.supported ? [qualityLabel] : []),
-        ...(imageBatchLimit > 1 ? [props.count] : []),
-    ].join(" · ");
+        ...(studio ? [imageTaskCount + "张"] : imageBatchLimit > 1 ? [props.count] : []),
+    ]
+        .filter(Boolean)
+        .join(" · ");
     const videoRatioSupported = props.mode === "video" && ratios.length > 0;
-    const summary = props.mode === "video" ? [...(videoRatioSupported ? [props.ratio] : []), ...(videoResolutionSupported ? [videoResolutionLabel(props.videoQuality)] : [])].join(" · ") : imageSummary;
+    const videoSummary = [videoRatioSupported && props.ratio, videoResolutionSupported && videoResolutionLabel(props.videoQuality), showDuration && duration + "s"].filter(Boolean).join(" · ");
+    if (studio && props.mode === "video" && !videoSummary) return null;
+    const summary = props.mode === "video" ? videoSummary : imageSummary;
     const panel =
         props.mode === "image" && props.imageProfile.parameters ? (
             <div className="creation-parameter-menu max-h-[65vh] overflow-y-auto">
@@ -915,7 +964,7 @@ function GenerationSettingsMenu(props: ComposerProps) {
                         }}
                     />
                 ) : videoRatioSupported ? (
-                    <SettingSection title="画幅" value={props.ratio}>
+                    <SettingSection title={studio ? "比例" : "画幅"} value={props.ratio}>
                         <div className="creation-choice-grid is-ratio">
                             {ratios.map((value) => (
                                 <button key={value} type="button" aria-pressed={value === props.ratio} className={value === props.ratio ? "is-selected" : ""} onClick={() => props.setRatio(value)}>
@@ -987,6 +1036,7 @@ function GenerationSettingsMenu(props: ComposerProps) {
                         ) : null}
                     </>
                 )}
+                {showDuration && <DurationMenu inline profile={props.videoProfile} seconds={props.seconds} onChange={props.setSeconds} />}
             </div>
         );
     return (
@@ -994,13 +1044,14 @@ function GenerationSettingsMenu(props: ComposerProps) {
             open={open}
             onOpenChange={setOpen}
             trigger="click"
-            placement="bottom"
+            placement={studio ? "bottomLeft" : "bottom"}
+            align={studio ? { overflow: { adjustY: true, shiftX: true } } : undefined}
             arrow={false}
-            classNames={{ root: "creation-control-popover", container: "creation-control-popover-surface", content: "creation-control-popover-content" }}
+            classNames={{ root: studio ? "creation-control-popover studio-parameters" : "creation-control-popover", container: "creation-control-popover-surface", content: "creation-control-popover-content" }}
             content={panel}
         >
-            <button type="button" className="creation-chat-control" aria-label={`生成设置：${summary}`}>
-                <SlidersHorizontal />
+            <button type="button" className="creation-chat-control" aria-expanded={open} aria-label={`生成设置：${summary}`}>
+                {studio ? <RectangleHorizontal /> : <SlidersHorizontal />}
                 <span>{summary}</span>
                 <ChevronDown className={open ? "is-open" : ""} />
             </button>
@@ -1030,7 +1081,7 @@ function ThinkingControl({ levels, value, resolvedLevel, onChange, disabled }: {
     );
 }
 
-function DurationMenu({ profile, seconds, onChange, protocol }: { profile: VideoCapabilityConfig; seconds: string; onChange: (value: string) => void; protocol?: string }) {
+function DurationMenu({ profile, seconds, onChange, protocol, inline }: { profile: VideoCapabilityConfig; seconds: string; onChange: (value: string) => void; protocol?: string; inline?: boolean }) {
     const [open, setOpen] = useState(false);
     const value = Number(normalizeVideoValue(profile, { seconds }, protocol).seconds);
     const presets = profile.duration.selection === "enum" ? videoDurationOptions(profile) : [];
@@ -1068,11 +1119,17 @@ function DurationMenu({ profile, seconds, onChange, protocol }: { profile: Video
         ) : (
             <div className="creation-duration-choices">
                 {presets.map((item) => (
-                    <button key={item} type="button" className={item === value ? "is-selected" : ""} onClick={() => onChange(String(item))}>
+                    <button key={item} type="button" aria-pressed={item === value} className={item === value ? "is-selected" : ""} onClick={() => onChange(String(item))}>
                         {item}s
                     </button>
                 ))}
             </div>
+        );
+    if (inline)
+        return (
+            <SettingSection title="时长" value={value + " 秒"}>
+                {durationControl}
+            </SettingSection>
         );
     return (
         <Popover

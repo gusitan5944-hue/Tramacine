@@ -56,7 +56,7 @@ beforeEach(() => {
     useModelCatalogStore.setState({ status: "ready" });
 });
 
-async function mount(initial = "picker-test::image-a", settings: { config?: typeof config; live?: boolean; modelFilter?: (model: string) => boolean; catalogSource?: "provided"; startClosed?: boolean } = {}) {
+async function mount(initial = "picker-test::image-a", settings: { config?: typeof config; live?: boolean; modelFilter?: (model: string) => boolean; catalogSource?: "provided"; startClosed?: boolean; flatList?: boolean } = {}) {
     const changes: string[] = [];
     function Harness() {
         const [value, setValue] = useState(initial);
@@ -69,6 +69,7 @@ async function mount(initial = "picker-test::image-a", settings: { config?: type
                 showSelectedPrice={false}
                 onMissingConfig={() => missingConfigurations++}
                 modelFilter={settings.modelFilter}
+                flatList={settings.flatList}
                 catalogSource={settings.catalogSource}
                 onChange={(next) => {
                     changes.push(next);
@@ -108,6 +109,18 @@ afterEach(async () => {
     document.body.innerHTML = "";
 });
 afterAll(() => dom.happyDOM.abort());
+
+test("对话创作单列菜单直接切换模型，重新打开时保留选中项", async () => {
+    const { trigger, changes } = await mount(undefined, { flatList: true });
+    expect(menu().querySelectorAll('[role="option"]')).toHaveLength(2);
+    expect(button("线路A").getAttribute("aria-selected")).toBe("true");
+    await click("线路B");
+    expect(changes).toEqual(["picker-test::image-b"]);
+    expect(trigger.textContent).toContain("分组B · 线路B");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    await act(async () => trigger.click());
+    expect(button("线路B").getAttribute("aria-selected")).toBe("true");
+});
 
 test("目录加载失败提供重试而不误跳配置，恢复后可选择模型", async () => {
     useConfigStore.setState({ config: defaultConfig });

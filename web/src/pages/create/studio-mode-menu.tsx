@@ -18,6 +18,7 @@ export function StudioModeMenu({ mode, onChange, disabled = false }: { mode: Stu
         <Dropdown
             trigger={["click"]}
             placement="topLeft"
+            classNames={{ root: "studio-mode-popup" }}
             disabled={disabled}
             menu={{
                 selectable: true,

@@ -1968,7 +1968,7 @@ export default function CreatePage() {
                                                     studioReferences={studioReferences}
                                                     studioUpload={!userId || !selectedModel ? () => studioPicker.current?.click() : undefined}
                                                     variant="empty"
-                                                    placeholderOverride="描述想法或镜头，输入 @ 引用素材和技能…"
+                                                    placeholderOverride={mode === "video" ? "输入文字，描述你的画面内容，快速直出视频" : mode === "image" ? "输入文字，描述你的画面内容，快速直出图片" : "描述想法或故事，输入 @ 引用素材和技能…"}
                                                 />
                                             </div>
                                         )}

@@ -747,6 +747,55 @@ html:not(.dark) .creation-home .creation-chat-composer .creation-model-picker.ca
     width: min(800px, calc(100vw - 24px));
     overflow: hidden;
 }
+.creation-model-picker-surface .canvas-model-picker-menu.is-flat-list {
+    width: min(426px, calc(100vw - 40px));
+    padding: 8px !important;
+    overflow: hidden;
+}
+.is-flat-list .canvas-model-picker-flat-options {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+}
+.canvas-model-picker-flat-options .canvas-model-picker-group {
+    border: 0;
+    padding: 0;
+    margin: 0 0 4px;
+}
+.creation-model-picker-surface .is-flat-list .canvas-model-picker-subheading {
+    font-size: 14px;
+    padding: 5px 8px 10px;
+}
+.creation-model-picker-surface .is-flat-list .canvas-model-picker-option {
+    min-height: 54px;
+    border-radius: 11px;
+}
+.creation-model-picker-surface .is-flat-list .canvas-model-picker-option:is(:hover, :focus-visible, [aria-selected="true"]) {
+    background: color-mix(in srgb, currentColor 6%, transparent) !important;
+}
+.creation-model-picker-surface .is-flat-list .canvas-model-picker-option > span:first-child > .canvas-model-picker-option-logo {
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
+    background: color-mix(in srgb, currentColor 8%, transparent) !important;
+}
+.creation-model-picker-surface .is-flat-list .canvas-model-picker-option-name {
+    font-size: 14px;
+}
+.is-flat-list .canvas-model-picker-option-title {
+    flex-basis: 9rem;
+    min-width: min(9rem, 100%);
+}
+.is-flat-list .model-picker-availability .model-picker-availability-track {
+    display: none;
+}
+.is-flat-list .canvas-model-picker-description:empty {
+    display: none;
+}
+.is-flat-list .canvas-model-picker-option:not(:hover, :focus-visible, :disabled, [aria-selected="true"]) .canvas-model-picker-description {
+    display: none;
+}
 .canvas-model-picker-two-pane {
     display: grid;
     flex: 1 1 auto;

@@ -173,6 +173,7 @@ export function StudioAgent({
     const [search, setSearch] = useState<SkillSearch | null>(null);
     const [installing, setInstalling] = useState("");
     const [models, setModels] = useState<AgentMediaModels>({});
+    const [chatSettingsOpen, setChatSettingsOpen] = useState(false);
     const queryClient = useQueryClient();
     const keyboard = useRef<((key: string) => boolean) | null>(null);
     const [generationMode, setGenerationMode] = useState<StudioGenerationMode>("request_approval");
@@ -237,7 +238,9 @@ export function StudioAgent({
                     // 展开偏好不可写不影响创建画布。
                 }
             }
-            open({ kind: "agent", prompt: text.trim() || "请根据这些参考素材设计画布创作方案", files: [...references, ...files], assets, ...(!chat && { generationMode, mediaModels: models.image || models.video ? models : undefined }) });
+            const mediaModels = models.image || models.video ? models : undefined;
+            // 画布仅在确认草稿时读取指定的媒体模型。默认对话仍沿用原来的提示词预填。
+            open({ kind: "agent", prompt: text.trim() || "请根据这些参考素材设计画布创作方案", files: [...references, ...files], assets, ...((!chat || mediaModels) && { generationMode, mediaModels }) });
         } catch (error) {
             message.error(error instanceof Error ? error.message : "无法添加参考素材");
         } finally {
@@ -334,7 +337,7 @@ export function StudioAgent({
                             aria-controls={search ? "studio-skill-list" : undefined}
                             aria-autocomplete={chat ? undefined : "list"}
                             readOnly={!!installing}
-                            placeholder={chat ? "描述你想制作的画面、镜头或故事…" : undefined}
+                            placeholder={chat ? "一句话描述你的需求或创意，让 Agent 帮你创作" : undefined}
                             onChange={(e) => {
                                 setText(e.target.value);
                                 updateSearch(e.currentTarget);
@@ -401,27 +404,29 @@ export function StudioAgent({
                                 <button aria-label="添加参考图" onClick={() => picker.current?.click()}>
                                     <Plus />
                                 </button>
-                                {chat?.menu}
-                                {chat?.history}
+                                {chat.menu}
+                                <StudioModelPicker chat open={chatSettingsOpen} onOpenChange={setChatSettingsOpen} value={models} onChange={setModels} />
+                                {chat.history}
                                 {user && (
-                                    <button onClick={() => setLibrary(true)}>
+                                    <button aria-label="素材库" title="素材库" onClick={() => setLibrary(true)}>
                                         <Folder />
-                                        素材库
                                     </button>
                                 )}
                                 {canUseSkills && (
                                     <button
+                                        aria-label="技能"
+                                        title="技能"
                                         onClick={() => {
                                             setText(text + "/");
                                             input.current?.focus();
                                         }}
                                     >
                                         <Slash />
-                                        技能
                                     </button>
                                 )}
                                 <button
                                     aria-label="引用参考素材"
+                                    title="引用参考素材"
                                     onClick={() => {
                                         setText(text + "@");
                                         input.current?.focus();

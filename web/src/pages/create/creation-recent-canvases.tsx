@@ -7,7 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, Clock3, LoaderCircle, PanelsTopLeft, Plus } from "lucide-react";
 import { Link, useNavigate } from "react-router";
 
-import { ProjectPreview } from "@/components/canvas/canvas-project-card";
+import { CanvasProjectCover } from "@/components/canvas/canvas-project-cover";
 import { getActiveUserScope } from "@/lib/user-scope";
 import { loadCanvasProjectPage } from "@/lib/workspace-route-modules";
 import { listRemoteCanvasProjectsPage, type CanvasLibrarySummary } from "@/services/api/user-data";
@@ -128,7 +128,7 @@ export function CreationRecentCanvases({ onRequireLogin }: { onRequireLogin: () 
                         <div className="creation-canvas-strip-item" role="listitem" key={project.id}>
                             <Link to={workspacePath(`/canvas/${project.id}`)} className="creation-canvas-tile" onPointerEnter={preload} onFocus={preload} title={project.title}>
                                 <span className="creation-canvas-thumbnail" aria-hidden="true">
-                                    <ProjectPreview project={{ id: project.id, nodes: project.previewNodes }} preferLatestImage />
+                                    <CanvasProjectCover project={project} quiet />
                                 </span>
                                 <span className="creation-canvas-copy">
                                     <strong>{project.title || t("create.recent.untitledCanvas")}</strong>

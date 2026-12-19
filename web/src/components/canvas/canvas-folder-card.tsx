@@ -1,14 +1,16 @@
 import { App, Input } from "antd";
 import { CanvasAnchoredDropdown as Dropdown } from "./canvas-anchored-dropdown";
-import { Clock3, Download, FolderKanban, Layers3, LoaderCircle, MoreHorizontal, Pencil, Shapes, Trash2 } from "lucide-react";
-import type { KeyboardEvent } from "react";
+import { Clock3, Copy, Download, FolderKanban, Layers3, LoaderCircle, MoreHorizontal, Pencil, Shapes, Trash2 } from "lucide-react";
+import { useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 
-import { ProjectPreview } from "@/components/canvas/canvas-project-card";
+import { CanvasProjectCover } from "./canvas-project-cover";
+import { useCanvasCoverActions } from "./use-canvas-cover-actions";
 import { useCanvasExport } from "./use-canvas-export";
 import { formatAbsoluteDateTime, formatRelativeTime } from "@/lib/relative-time";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import type { CanvasLibrarySummary } from "@/services/api/user-data";
+import { duplicateCanvasProject } from "@/services/canvas-project-copy";
 import { loadCanvasProjectForEditing, saveRemoteUserDataNow } from "@/services/user-data-sync";
 import { useCanvasUiStore } from "@/stores/canvas/use-canvas-ui-store";
 import { cn } from "@/lib/utils";
@@ -29,6 +31,8 @@ export function CanvasFolderCard({ project, projectName, onClick, onPrefetch, op
     const { message } = App.useApp();
     const { t } = useTranslation();
     const { exporting, exportProjects, canTransfer, transferHint } = useCanvasExport();
+    const covers = useCanvasCoverActions();
+    const [copying, setCopying] = useState(false);
     const renameProject = useCanvasStore((state) => state.renameProject);
     const selectedIds = useCanvasUiStore((state) => state.selectedProjectIds);
     const editingId = useCanvasUiStore((state) => state.editingProjectId);
@@ -51,6 +55,21 @@ export function CanvasFolderCard({ project, projectName, onClick, onPrefetch, op
             await saveRemoteUserDataNow(project.id);
         } catch (error) {
             message.error(error instanceof Error ? error.message : t("canvasB.common.renameFailed"));
+        }
+    };
+    const createCopy = async () => {
+        if (copying) return;
+        const title = t("canvasB.folderCard.copyTitle", { title: project.title || t("canvasB.common.untitledCanvas") });
+        setCopying(true);
+        const stop = message.loading(t("canvasB.folderCard.copying"), 0);
+        try {
+            await duplicateCanvasProject(project.id, title);
+            message.success(t("canvasB.folderCard.copyCreated", { title }));
+        } catch (error) {
+            message.error(error instanceof Error ? error.message : t("canvasB.common.copyFailed"));
+        } finally {
+            stop();
+            setCopying(false);
         }
     };
     const exportProject = async () => {
@@ -77,7 +96,7 @@ export function CanvasFolderCard({ project, projectName, onClick, onPrefetch, op
             <div className="canvas-collection-open" role="button" tabIndex={0} aria-label={t("canvasB.folderCard.openCanvas", { title: project.title })} aria-busy={opening} onClick={() => !editing && !opening && onClick()} onKeyDown={handleOpenKeyDown}>
                 <div className="canvas-collection-preview">
                     <div className="canvas-collection-preview-media" aria-hidden="true">
-                        <ProjectPreview project={{ id: project.id, nodes: project.previewNodes }} preferLatestImage quiet mosaic />
+                        <CanvasProjectCover project={project} quiet mosaic />
                     </div>
                     <span className="canvas-collection-badge" title={t("canvasB.folderCard.nodeCount", { count: project.nodeCount })}>
                         <Layers3 aria-hidden="true" />
@@ -147,6 +166,7 @@ export function CanvasFolderCard({ project, projectName, onClick, onPrefetch, op
             </span>
 
             <div className="canvas-collection-actions" onClick={(event) => event.stopPropagation()}>
+                {covers.input}
                 <Dropdown
                     trigger={["click"]}
                     placement="bottomRight"
@@ -154,6 +174,8 @@ export function CanvasFolderCard({ project, projectName, onClick, onPrefetch, op
                         onClick: ({ domEvent }) => domEvent.stopPropagation(),
                         items: [
                             { key: "rename", icon: <Pencil className="size-3.5" />, label: t("canvasB.common.rename"), onClick: () => startEditing(project.id, project.title) },
+                            { key: "duplicate", icon: <Copy className="size-3.5" />, label: t("canvasB.folderCard.createCopy"), disabled: copying, onClick: () => void createCopy() },
+                            ...covers.items(project, { showIcons: true }),
                             { key: "export", icon: <Download className="size-3.5" />, label: <span title={transferHint}>{t("canvasB.folderCard.exportCanvas")}</span>, disabled: exporting || !canTransfer, onClick: () => void exportProject() },
                             { type: "divider" },
                             { key: "delete", danger: true, icon: <Trash2 className="size-3.5" />, label: t("common.delete"), onClick: () => setDeleteIds([project.id]) },

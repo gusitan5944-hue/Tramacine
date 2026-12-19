@@ -2606,6 +2606,7 @@ paths:
     get:
       tags: [canvas]
       summary: 当前空间的自由画布列表
+      description: 分页查询的摘要包含可选的 cover 和最多四个 previewNodes。预览可引用 assetId、storageKey 和 videoPreview.storageKey。needsPreviewDetail 表示需要按需读取画布详情以获取外链。
       responses: { '200': { $ref: '#/components/responses/Envelope' } }
   /canvas-projects/{id}:
     servers: *workspaceContentServers
@@ -2773,7 +2774,7 @@ paths:
                     type: object
                     required: [type]
                     additionalProperties: true
-                    description: create_canvas、create_node、patch_node、remove_node、create_connection、update_connection、remove_connection 或 set_field
+                    description: create_canvas、create_node、patch_node、remove_node、create_connection、update_connection、remove_connection 或 set_field。画布字段 cover 可通过 storageKey 引用当前空间的就绪图片，或通过 nodeId 选定画布节点。设置为 null 可恢复自动封面。
       responses:
         "200":
           description: 信封 data.project 返回当前画布摘要，data.mutationId 返回原 mutationId

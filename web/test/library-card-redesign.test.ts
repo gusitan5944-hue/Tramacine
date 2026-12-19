@@ -40,6 +40,13 @@ describe("skill identity", () => {
 describe("canvas library card", () => {
     const card = read("../src/components/canvas/canvas-folder-card.tsx");
     const page = read("../src/pages/canvas/index.tsx");
+    test("the click-only actions menu copies the canvas on that card", () => {
+        expect(canvasBZh.folderCard.createCopy).toBe("创建副本");
+        expect(card).toContain('trigger={["click"]}');
+        expect(card).not.toContain("onContextMenu");
+        expect(card).toContain('label: t("canvasB.folderCard.createCopy")');
+        expect(card).toContain("duplicateCanvasProject(project.id, title)");
+    });
     test("footer shows project ownership (or free canvas) with relative update time", () => {
         expect(card).toContain("formatRelativeTime(project.updatedAt)");
         expect(card).toContain("title={updatedTitle}");

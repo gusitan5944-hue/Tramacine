@@ -7,7 +7,7 @@ import { Button, Popover } from "antd";
 import { useReducedMotion } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { ProjectPreview } from "@/components/canvas/canvas-project-card";
+import { CanvasProjectCover } from "@/components/canvas/canvas-project-cover";
 import { RelativeTime } from "@/components/ui/product/relative-time";
 import { curatedInspirations, inspirationSourceOf, inspirationSources } from "@/lib/inspirations/catalog";
 import { useSkillLibraryAccess } from "@/lib/skill-access";
@@ -265,7 +265,7 @@ export function CreationEmptySuggest({ onStartPrompt, onOpenLibrary, onRequireLo
             {recentProjects.map((project) => (
                 <Link key={project.id} to={workspacePath(`/canvas/${project.id}`)} className="creation-recent-popover-item" onPointerEnter={preload} onClick={() => setRecentPopoverOpen(false)}>
                     <span className="creation-recent-popover-thumb">
-                        <ProjectPreview project={{ id: project.id, nodes: project.previewNodes }} preferLatestImage />
+                        <CanvasProjectCover project={project} quiet />
                     </span>
                     <span className="creation-recent-popover-copy">
                         <strong>{project.title || t("create.recent.untitledCanvas")}</strong>
@@ -356,7 +356,7 @@ export function CreationEmptySuggest({ onStartPrompt, onOpenLibrary, onRequireLo
                     >
                         <Link to={workspacePath(`/canvas/${latestCanvas.id}`)} className="creation-bento-tile" onPointerEnter={preload} onFocus={preload} title={latestCanvas.title}>
                             <span className="creation-bento-tile-thumb">
-                                <ProjectPreview project={{ id: latestCanvas.id, nodes: latestCanvas.previewNodes }} preferLatestImage />
+                                <CanvasProjectCover project={latestCanvas} quiet />
                             </span>
                             <span className="creation-bento-tile-copy">
                                 <strong>{latestCanvas.title || t("create.recent.untitledCanvas")}</strong>

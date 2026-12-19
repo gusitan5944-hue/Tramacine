@@ -169,7 +169,7 @@ export function CanvasProjectCard({ project, projectName, variant = "library", r
  * quiet：内容库卡片用的安静占位。空白画布与仅视频画布共用同一张浅渐变底 + 42px 图标 tile，
  * 不再输出「空白画布 / 等待第一幕」文案；其他调用方保持原有占位。
  */
-export function ProjectPreview({ project, preferLatestImage = false, quiet = false, mosaic = false }: { project: Pick<CanvasProject, "id" | "nodes">; preferLatestImage?: boolean; quiet?: boolean; mosaic?: boolean }) {
+export function ProjectPreview({ project, preferLatestImage = false, quiet = false, mosaic = false, children }: { project: Pick<CanvasProject, "id" | "nodes">; preferLatestImage?: boolean; quiet?: boolean; mosaic?: boolean; children?: ReactNode }) {
     const syncProgress = useSyncProgressStore((state) => state.syncingProjects[project.id]);
     const isSyncing = Boolean(syncProgress && (syncProgress.phase === "uploading" || syncProgress.phase === "saving"));
     const media = projectPreviewMedia(project.nodes, preferLatestImage);
@@ -233,7 +233,7 @@ export function ProjectPreview({ project, preferLatestImage = false, quiet = fal
 
     return (
         <div className="relative size-full overflow-hidden">
-            {content}
+            {children ?? content}
             {isSyncing && syncProgress ? (
                 <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-stone-950/75 p-3 text-center backdrop-blur-sm transition-opacity duration-200 pointer-events-none select-none" onClick={(e) => e.stopPropagation()}>
                     <div className="flex items-center gap-2 text-amber-400">

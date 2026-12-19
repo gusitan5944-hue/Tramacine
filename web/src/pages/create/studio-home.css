@@ -1180,8 +1180,7 @@
 [data-span="1"] .studio-list :is(article, .studio-all-projects) {
     flex-basis: calc((100% - 16px) / 3);
 }
-.studio-list a,
-.studio-cover-options button {
+.studio-list a {
     display: grid;
     place-items: center;
     width: 100%;
@@ -1200,12 +1199,6 @@
 }
 .studio-list article:hover a {
     filter: brightness(1.13);
-}
-.studio-cover-options img {
-    width: 100%;
-    height: 90px;
-    object-fit: cover;
-    border-radius: 8px;
 }
 .studio-list .studio-blank {
     opacity: 0.3;
@@ -1267,14 +1260,6 @@
 }
 .studio-list article:is(:hover, :focus-within) .studio-ellipsis {
     opacity: 1;
-}
-.studio-cover-options {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-}
-.studio-cover-options button {
-    height: 100px;
 }
 .studio-agent {
     width: min(720px, 100%);

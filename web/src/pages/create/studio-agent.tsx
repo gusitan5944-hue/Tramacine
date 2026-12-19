@@ -1,7 +1,7 @@
 import { referenceFile, type StudioReference } from "./studio-references";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { App, Dropdown, Tooltip } from "antd";
-import { ArrowUp, AtSign, Folder, Plus, Slash, X, Check, FilePlus2, FolderOpen, Hand, WandSparkles, Upload } from "lucide-react";
+import { ArrowUp, Plus, X, Check, FilePlus2, FolderOpen, Hand, WandSparkles, Upload } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { AgentMediaModels } from "@/services/api/agent";
 import { StudioModelPicker } from "./studio-model-picker";
@@ -132,7 +132,7 @@ export function StudioAgent({
     expanded = false,
     chat,
 }: {
-    chat?: { text: string; setText: (s: string) => void; menu: React.ReactNode; refs: StudioReference[]; setRefs: (refs: StudioReference[]) => void; history: React.ReactNode };
+    chat?: { text: string; setText: (s: string) => void; menu: React.ReactNode; refs: StudioReference[]; setRefs: (refs: StudioReference[]) => void };
     open: (entry: StudioEntry) => void;
     skills: Skill[];
     loadSkills: () => void;
@@ -406,34 +406,6 @@ export function StudioAgent({
                                 </button>
                                 {chat.menu}
                                 <StudioModelPicker chat open={chatSettingsOpen} onOpenChange={setChatSettingsOpen} value={models} onChange={setModels} />
-                                {chat.history}
-                                {user && (
-                                    <button aria-label="素材库" title="素材库" onClick={() => setLibrary(true)}>
-                                        <Folder />
-                                    </button>
-                                )}
-                                {canUseSkills && (
-                                    <button
-                                        aria-label="技能"
-                                        title="技能"
-                                        onClick={() => {
-                                            setText(text + "/");
-                                            input.current?.focus();
-                                        }}
-                                    >
-                                        <Slash />
-                                    </button>
-                                )}
-                                <button
-                                    aria-label="引用参考素材"
-                                    title="引用参考素材"
-                                    onClick={() => {
-                                        setText(text + "@");
-                                        input.current?.focus();
-                                    }}
-                                >
-                                    <AtSign />
-                                </button>
                             </>
                         ) : (
                             <CanvasTools mode={generationMode} setMode={setGenerationMode} upload={() => picker.current?.click()} browse={browse} skills={showSkills ? openSkills : undefined} models={models} setModels={setModels} />

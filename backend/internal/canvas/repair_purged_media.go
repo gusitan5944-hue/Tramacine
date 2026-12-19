@@ -82,6 +82,11 @@ func (s *Service) repairPurgedCanvasMediaReferences(userID string, before, candi
 			return nil, err
 		}
 		document = sanitizePurgedCanvasValue(document, "", "", stale)
+		if root, ok := document.(map[string]any); ok {
+			if cover, ok := root["cover"].(map[string]any); ok && len(cover) == 0 {
+				delete(root, "cover")
+			}
+		}
 		var previousDocument any
 		if err := json.Unmarshal(before, &previousDocument); err != nil {
 			return nil, err

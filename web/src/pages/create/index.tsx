@@ -1931,12 +1931,7 @@ export default function CreatePage() {
                                         {agentMode ? (
                                             <>
                                                 {studioReferences}
-                                                <StudioChatAgent
-                                                    chat={{ text: prompt, setText: setPrompt, menu: studioModeMenu, refs: studioRefs, setRefs: setStudioRefs, history: historyTrigger }}
-                                                    skills={addedSkills}
-                                                    loadSkills={loadAddedSkills}
-                                                    canUseSkills={canUseSkills}
-                                                />
+                                                <StudioChatAgent chat={{ text: prompt, setText: setPrompt, menu: studioModeMenu, refs: studioRefs, setRefs: setStudioRefs }} skills={addedSkills} loadSkills={loadAddedSkills} canUseSkills={canUseSkills} />
                                             </>
                                         ) : (
                                             <div className="creation-empty-composer">

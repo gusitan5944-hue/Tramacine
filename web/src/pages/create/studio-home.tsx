@@ -1,11 +1,11 @@
 import { useState, useRef, useEffect, lazy, Suspense, type ReactNode } from "react";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { StudioToolRail } from "./studio-tool-rail";
-import { StudioCanvasCover } from "./studio-canvas-cover";
+import { CanvasProjectCover } from "@/components/canvas/canvas-project-cover";
+import { useCanvasCoverActions } from "@/components/canvas/use-canvas-cover-actions";
 import { App, Dropdown, Input } from "antd";
 import { Link, useLocation, useNavigate, useNavigationType } from "react-router";
 import { ArrowUpRight, AudioLines, Box, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Clapperboard, Ellipsis, Film, FolderOpen, ImagePlus, Layers, LayoutGrid, Orbit, PenLine, Plus, ScanFace, ScrollText, SquarePlay, Video } from "lucide-react";
-import { ProjectPreview, projectPreviewMedia } from "@/components/canvas/canvas-project-card";
 import { RelativeTime } from "@/components/ui/product/relative-time";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { useAuthEntry } from "@/hooks/use-auth-entry";
@@ -28,31 +28,34 @@ type Recent = ReturnType<typeof useRecentCanvases>;
 type Choose = (mode: CreationMode, prompt: string, model?: string, ratio?: string, seconds?: string, refs?: StudioReference[]) => void;
 function RecentStrip({ recent }: { recent: Recent }) {
     const { recentProjects, sessionHydrated, canvasHydrated, creating, preload, createCanvas, recentQuery } = recent;
-    const { message, modal } = App.useApp();
+    const { message } = App.useApp();
+    const covers = useCanvasCoverActions();
     const nav = useNavigate();
     const list = useRef<HTMLDivElement>(null);
     const deleting = useCanvasUiStore((s) => s.deleteProjectIds.length > 0);
     const [offset, setOffset] = useState(0);
     const [saving, setSaving] = useState(false);
     const [editing, setEditing] = useState<{ id: string; title: string }>();
-    const [cover, setCover] = useState<Record<string, string>>({});
     const scope = getActiveUserScope();
-    const coverKey = (id: string) => "studio.cover." + scope + "." + id;
     const change = async (id: string, title: string, copy = false) => {
         if (saving || !title.trim()) return;
         setSaving(true);
         try {
-            const { loadCanvasProjectForEditing, saveRemoteUserDataNow } = await import("@/services/user-data-sync");
-            if (scope !== getActiveUserScope()) return;
-            await loadCanvasProjectForEditing(id);
-            if (scope !== getActiveUserScope()) return;
-            const store = useCanvasStore.getState();
-            const source = store.openProject(id);
-            if (!source) throw new Error("暂时无法打开画布");
             let target = id;
-            if (copy) target = store.importProject({ ...source, title: title + " · 副本", chatSessions: [], activeChatId: null, createdAt: undefined });
-            else store.renameProject(id, title.trim());
-            await saveRemoteUserDataNow(target);
+            if (copy) {
+                const { duplicateCanvasProject } = await import("@/services/canvas-project-copy");
+                if (scope !== getActiveUserScope()) return;
+                target = await duplicateCanvasProject(id, title + " · 副本");
+            } else {
+                const { loadCanvasProjectForEditing, saveRemoteUserDataNow } = await import("@/services/user-data-sync");
+                if (scope !== getActiveUserScope()) return;
+                await loadCanvasProjectForEditing(id);
+                if (scope !== getActiveUserScope()) return;
+                const store = useCanvasStore.getState();
+                if (!store.openProject(id)) throw new Error("暂时无法打开画布");
+                store.renameProject(id, title.trim());
+                await saveRemoteUserDataNow(id);
+            }
             if (scope !== getActiveUserScope()) return;
             setEditing(undefined);
             void recentQuery.refetch();
@@ -77,13 +80,11 @@ function RecentStrip({ recent }: { recent: Recent }) {
                 <div className="studio-track">
                     <div className="studio-list" ref={list} onScroll={(e) => setOffset(e.currentTarget.scrollLeft)}>
                         {recentProjects.map((p) => {
-                            const covers = p.previewNodes.filter((n) => n.type === "image" && projectPreviewMedia([n]));
-                            const coverId = cover[p.id] ?? localStorage.getItem(coverKey(p.id));
                             const title = p.title || "未命名";
                             return (
                                 <article key={p.id}>
                                     <Link to={"/canvas/" + p.id} onPointerEnter={preload} title={title}>
-                                        <StudioCanvasCover project={p} coverId={coverId} signedIn={Boolean(recent.userId)} />
+                                        <CanvasProjectCover project={p} sample={studioWorks.find((work) => title === work.title + " · 副本")} />
                                         <span className="studio-project-name">
                                             <strong>{title}</strong>
                                             <small>
@@ -98,31 +99,7 @@ function RecentStrip({ recent }: { recent: Recent }) {
                                             items: [
                                                 { key: "rename", label: "重命名", onClick: () => setEditing({ id: p.id, title }) },
                                                 { key: "copy", label: "复制画布", disabled: saving, onClick: () => void change(p.id, title, true) },
-                                                {
-                                                    key: "cover",
-                                                    label: "设置封面",
-                                                    disabled: !covers.length,
-                                                    onClick: () =>
-                                                        modal.info({
-                                                            title: "选择首页封面",
-                                                            content: (
-                                                                <div className="studio-cover-options">
-                                                                    {covers.map((node) => (
-                                                                        <button
-                                                                            key={node.id}
-                                                                            onClick={() => {
-                                                                                localStorage.setItem(coverKey(p.id), node.id);
-                                                                                setCover((s) => ({ ...s, [p.id]: node.id }));
-                                                                                message.success("已设置本机首页封面");
-                                                                            }}
-                                                                        >
-                                                                            <ProjectPreview project={{ id: p.id, nodes: [node] }} />
-                                                                        </button>
-                                                                    ))}
-                                                                </div>
-                                                            ),
-                                                        }),
-                                                },
+                                                ...covers.items(p),
                                                 { key: "delete", danger: true, label: "删除", onClick: () => useCanvasUiStore.getState().setDeleteProjectIds([p.id]) },
                                             ],
                                         }}
@@ -153,6 +130,7 @@ function RecentStrip({ recent }: { recent: Recent }) {
                     )}
                 </div>
             )}
+            {covers.input}
             {recentQuery.isError && (
                 <button className="studio-retry" onClick={() => void recentQuery.refetch()}>
                     最近项目读取失败，重试

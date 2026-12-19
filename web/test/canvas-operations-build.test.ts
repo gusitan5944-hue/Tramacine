@@ -24,6 +24,15 @@ function canvas(patch: Partial<CanvasProject> = {}): CanvasProject {
 }
 
 describe("画布 operations 生成", () => {
+    test("上传和重置画布封面只更新独立字段，不创建节点", () => {
+        const cover = { storageKey: "resource:uploaded" };
+        const before = canvas();
+        const after = canvas({ cover });
+        expect(buildCanvasOperations(before, after)).toEqual([{ type: "set_field", field: "cover", beforeValue: null, value: cover }]);
+        expect(buildCanvasOperations(after, before)).toEqual([{ type: "set_field", field: "cover", beforeValue: cover, value: null }]);
+        expect(buildCanvasOperations(undefined, after)[0]).toMatchObject({ type: "create_canvas", patch: { cover } });
+    });
+
     test("生成任务时间戳更新携带taskId身份前置条件", () => {
         const before = canvas({ nodes: [{ id: "video", type: "video", metadata: { taskId: "task-1", taskUpdatedAt: "2026-04-01T00:00:00Z" } }] as CanvasProject["nodes"] });
         const after = canvas({ nodes: [{ id: "video", type: "video", metadata: { taskId: "task-1", taskUpdatedAt: "2026-04-01T00:00:01Z" } }] as CanvasProject["nodes"] });

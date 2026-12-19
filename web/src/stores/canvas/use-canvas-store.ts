@@ -23,6 +23,7 @@ export type CanvasProject = {
     remoteContentHash?: string;
     projectId?: string;
     title: string;
+    cover?: { storageKey: string; nodeId?: never } | { nodeId: string; storageKey?: never };
     createdAt: string;
     updatedAt: string;
     nodes: CanvasNodeData[];
@@ -53,7 +54,7 @@ type CanvasStore = {
     replaceProjects: (projects: CanvasProject[]) => void;
     updateProject: (
         id: string,
-        patch: Partial<Pick<CanvasProject, "projectId" | "nodes" | "connections" | "chatSessions" | "activeChatId" | "starterMode" | "appearance" | "backgroundMode" | "showImageInfo" | "viewport" | "previsScenes" | "timeline">>,
+        patch: Partial<Pick<CanvasProject, "projectId" | "cover" | "nodes" | "connections" | "chatSessions" | "activeChatId" | "starterMode" | "appearance" | "backgroundMode" | "showImageInfo" | "viewport" | "previsScenes" | "timeline">>,
     ) => void;
 };
 
@@ -796,6 +797,7 @@ export const useCanvasStore = create<CanvasStore>()(
                     id: nanoid(),
                     revision: 0,
                     projectId: source.projectId,
+                    cover: source.cover,
                     title: source.title || "导入画布",
                     createdAt: source.createdAt || now,
                     updatedAt: now,
@@ -809,6 +811,7 @@ export const useCanvasStore = create<CanvasStore>()(
                     showImageInfo: source.showImageInfo || false,
                     viewport: source.viewport || initialViewport,
                     previsScenes: source.previsScenes || [],
+                    timeline: source.timeline,
                 };
                 set((state) => ({ projects: [project, ...state.projects] }));
                 return project.id;

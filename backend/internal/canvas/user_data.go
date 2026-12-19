@@ -625,14 +625,18 @@ func canvasProjectFromJSONWithValidation(userID string, raw json.RawMessage, val
 		}
 	}
 	var payload struct {
-		ID        string `json:"id"`
-		Title     string `json:"title"`
-		ProjectID string `json:"projectId"`
-		CreatedAt string `json:"createdAt"`
-		UpdatedAt string `json:"updatedAt"`
+		ID        string          `json:"id"`
+		Title     string          `json:"title"`
+		ProjectID string          `json:"projectId"`
+		Cover     json.RawMessage `json:"cover"`
+		CreatedAt string          `json:"createdAt"`
+		UpdatedAt string          `json:"updatedAt"`
 	}
 	if err := json.Unmarshal(raw, &payload); err != nil {
 		return model.CanvasProject{}, kernel.WrapAppError(http.StatusBadRequest, "画布数据格式错误", err)
+	}
+	if len(payload.Cover) != 0 && string(payload.Cover) != "null" && parseCanvasCover(payload.Cover) == nil {
+		return model.CanvasProject{}, kernel.BadAuthRequest("画布封面必须引用图片资源或画布节点")
 	}
 	if _, team := model.TeamIDFromContentKey(userID); team && strings.TrimSpace(payload.ProjectID) != "" {
 		return model.CanvasProject{}, kernel.BadAuthRequest("团队空间不能关联个人项目")
